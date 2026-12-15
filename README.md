@@ -1,0 +1,130 @@
+# TurnoFlow
+
+**Sistema Multiplataforma de Gestión de Turnos y Citas** para un centro de servicios en Bogotá.
+
+TurnoFlow centraliza la solicitud de turnos, la prioridad de atención (`normal`, `preferencial`, `urgente`), el llamado en módulos y el tablero público en sala desde una única API REST compartida por clientes Web, Escritorio y Móvil.
+
+---
+
+## Arquitectura del Sistema
+
+### 1. Arquitectura Macro (Cliente–Servidor en 3 capas)
+
+1. **Capa de Clientes (Presentación multiplataforma):**
+   - `web/`: Portal web para ciudadanos y pantallas de sala (`HTML` + `Fetch API`).
+   - `desktop/`: Aplicación de escritorio para operadores de módulo / tótem en sede (`Python`).
+   - `mobile/`: Cliente móvil ciudadano (`Android / Flutter / React Native`).
+2. **Capa de Lógica y API REST (`backend/`):**
+   - Servicio central en **FastAPI** con autenticación JWT (`PyJWT`) y hashing estándar `PBKDF2-HMAC-SHA256`.
+3. **Capa de Datos (`database/`):**
+   - Base de datos relacional compartida **PostgreSQL 15+** (Supabase / Neon) con fallback automático a SQLite (`turnoflow_local.db`) para pruebas locales y CI cuando `DATABASE_URL` no está definida.
+
+### 2. Arquitectura Interna del Backend (4 capas limpias)
+
+```text
+backend/app/
+├── presentation/      # Routers FastAPI, dependencias HTTP Bearer y códigos de estado
+├── application/       # Servicios de negocio, máquina de estados y excepciones de dominio
+├── domain/            # Entidades ORM SQLAlchemy 2.0, Enums y esquemas Pydantic v2
+├── infrastructure/    # Motor SQLAlchemy, sesiones, repositorios de datos
+└── core/              # Configuración (.env), normalización de BD, PBKDF2 y JWT
+```
+
+---
+
+## Estructura del Monorrepositorio
+
+```text
+/
+├── .gitignore
+├── README.md
+├── CONTRIBUTING.md
+├── database/
+│   ├── schema.sql
+│   └── seed.sql
+├── backend/
+│   ├── .env.example
+│   ├── requirements.txt
+│   ├── render.yaml
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── core/
+│   │   ├── domain/
+│   │   ├── infrastructure/
+│   │   ├── application/
+│   │   └── presentation/
+│   └── tests/
+│       └── test_api.py
+├── web/
+├── desktop/
+├── mobile/
+└── docs/
+    ├── api_contract.md
+    ├── turnoflow_postman_collection.json
+    └── diagramas/
+```
+
+---
+
+## Configuración de Base de Datos (PostgreSQL 15+)
+
+1. Cree un proyecto en **Supabase** o **Neon** (o utilice PostgreSQL 15+ local).
+2. Ejecute en el editor SQL en este orden:
+   - `database/schema.sql` (tablas `usuarios`, `servicios`, `turnos`, índices y triggers `actualizado_en`).
+   - `database/seed.sql` (cuentas iniciales, 5 servicios de Bogotá y 3 turnos de ejemplo).
+3. Ambos scripts son idempotentes y pueden re-ejecutarse de forma segura.
+
+### Credenciales iniciales (`seed.sql`)
+
+| Correo | Contraseña | Rol |
+| --- | --- | --- |
+| `admin@turnoflow.co` | `Admin123!` | `admin` |
+| `operador@turnoflow.co` | `Operador123!` | `operador` |
+| `maria.gomez@turnoflow.co` | `Cliente123!` | `cliente` |
+| `carlos.rojas@turnoflow.co` | `Cliente123!` | `cliente` |
+
+---
+
+## Ejecución Local del Backend
+
+```bash
+cd backend
+python -m venv .venv
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+# Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn app.main:app --reload
+```
+
+- **Documentación interactiva Swagger UI:** `http://127.0.0.1:8000/docs`
+- **Healthcheck:** `http://127.0.0.1:8000/health`
+- Si `DATABASE_URL` está vacía en `.env`, FastAPI inicializará automáticamente `backend/turnoflow_local.db` (SQLite).
+- Si `DATABASE_URL` usa el esquema `postgres://` o `postgresql://`, el backend lo normaliza automáticamente a `postgresql+psycopg://`.
+
+---
+
+## Pruebas Automatizadas
+
+Desde la carpeta `backend/`:
+
+```bash
+pytest -v
+```
+
+La suite valida endpoints de salud, normalización de `DATABASE_URL`, hashing PBKDF2-SHA256 (incluyendo los hashes de `database/seed.sql`), registro/login JWT, control de acceso por rol (RBAC), prioridad de cola y máquina de estados de turnos usando SQLite aislado por prueba.
+
+---
+
+## Arranque de Clientes y Documentación
+
+- **Web:** ver `web/README.md` (`python -m http.server 5500` dentro de `web/`).
+- **Escritorio:** ver `desktop/README.md` (`python ejemplo_consumo.py`).
+- **Móvil:** ver `mobile/README.md`.
+- **Contrato API y Postman:** consultar `docs/api_contract.md` e importar `docs/turnoflow_postman_collection.json`.
+
+---
+
+## Despliegue en Render
+
+El archivo `backend/render.yaml` define el servicio web Python con `rootDir: backend` y `healthCheckPath: /health`. Configure en Render la variable secreta `DATABASE_URL` con la cadena de conexión de Supabase o Neon.

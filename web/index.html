@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TurnoFlow — Cliente Web Inicial</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --primary: #145374;
+      --accent: #0077b6;
+      --text: #1f2933;
+      --muted: #616e7c;
+      --border: #d9e2ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 1.25rem 2rem;
+    }
+    header h1 { margin: 0; font-size: 1.5rem; }
+    header p { margin: 0.25rem 0 0; opacity: 0.9; font-size: 0.95rem; }
+    main {
+      max-width: 980px;
+      margin: 1.5rem auto;
+      padding: 0 1rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+    }
+    .card h2 {
+      margin-top: 0;
+      font-size: 1.1rem;
+      color: var(--primary);
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 0.6rem;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 0.55rem 0.7rem;
+      margin-top: 0.25rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-size: 0.95rem;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      margin-top: 0.9rem;
+    }
+    button:hover { opacity: 0.92; }
+    pre {
+      background: #102a43;
+      color: #f0f4f8;
+      padding: 0.75rem;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 0.8rem;
+      max-height: 240px;
+    }
+    ul { padding-left: 1.1rem; margin: 0.5rem 0 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>TurnoFlow — Sede Bogotá</h1>
+    <p>Panel web de arranque mínimo (Incremento 1)</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. Conexión con API</h2>
+      <label for="api-url">URL base de la API</label>
+      <input id="api-url" type="url" value="http://127.0.0.1:8000" />
+      <button id="btn-health" type="button">Verificar /health</button>
+      <pre id="health-output">Sin verificar</pre>
+    </section>
+
+    <section class="card">
+      <h2>2. Autenticación JWT</h2>
+      <label for="login-email">Correo electrónico</label>
+      <input id="login-email" type="email" placeholder="cliente@turnoflow.co" />
+      <label for="login-password">Contraseña</label>
+      <input id="login-password" type="password" placeholder="••••••••" />
+      <button id="btn-login" type="button">Iniciar sesión</button>
+      <pre id="auth-output">Sesión no iniciada</pre>
+    </section>
+
+    <section class="card">
+      <h2>3. Servicios y Solicitud de Turno</h2>
+      <button id="btn-servicios" type="button">Cargar servicios activos</button>
+      <label for="servicio-select">Servicio</label>
+      <select id="servicio-select"></select>
+      <label for="prioridad-select">Prioridad</label>
+      <select id="prioridad-select">
+        <option value="normal">Normal</option>
+        <option value="preferencial">Preferencial</option>
+        <option value="urgente">Urgente</option>
+      </select>
+      <button id="btn-crear-turno" type="button">Solicitar turno</button>
+      <pre id="turno-output">Esperando acción</pre>
+    </section>
+
+    <section class="card">
+      <h2>4. Tablero Público de Cola</h2>
+      <button id="btn-cola" type="button">Actualizar cola</button>
+      <ul id="cola-lista"></ul>
+    </section>
+  </main>
+
+  <script src="./ejemplo_fetch.js"></script>
+</body>
+</html>
