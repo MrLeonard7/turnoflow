@@ -1,5 +1,7 @@
 """Repositorio de acceso a datos para la entidad Turno."""
 
+from datetime import datetime
+
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session, joinedload
 
@@ -7,6 +9,7 @@ from app.domain.enums import EstadoTurno, PrioridadTurno
 from app.domain.models import Turno
 
 ACTIVE_QUEUE_STATES = (EstadoTurno.PENDIENTE, EstadoTurno.EN_ATENCION)
+RELEASED_SLOT_STATES = (EstadoTurno.CANCELADO, EstadoTurno.NO_PRESENTADO)
 
 
 def _priority_rank_expression():
@@ -29,7 +32,7 @@ class TurnoRepository:
             .options(
                 joinedload(Turno.servicio),
                 joinedload(Turno.usuario),
-                joinedload(Turno.operador),
+                joinedload(Turno.operario),
             )
             .where(Turno.id == turno_id)
         )
@@ -41,7 +44,7 @@ class TurnoRepository:
             .options(
                 joinedload(Turno.servicio),
                 joinedload(Turno.usuario),
-                joinedload(Turno.operador),
+                joinedload(Turno.operario),
             )
             .where(Turno.codigo_turno == codigo_turno.strip().upper())
         )
@@ -58,7 +61,7 @@ class TurnoRepository:
             .options(
                 joinedload(Turno.servicio),
                 joinedload(Turno.usuario),
-                joinedload(Turno.operador),
+                joinedload(Turno.operario),
             )
             .order_by(
                 _priority_rank_expression(),
@@ -101,7 +104,7 @@ class TurnoRepository:
             .options(
                 joinedload(Turno.servicio),
                 joinedload(Turno.usuario),
-                joinedload(Turno.operador),
+                joinedload(Turno.operario),
             )
             .where(Turno.estado == EstadoTurno.PENDIENTE)
             .order_by(
@@ -131,6 +134,22 @@ class TurnoRepository:
         )
         return self.db.execute(stmt).scalar_one_or_none() is not None
 
+    def has_operario_slot_conflict(
+        self,
+        operario_id: int,
+        fecha_programada: datetime,
+    ) -> bool:
+        stmt = (
+            select(Turno.id)
+            .where(
+                Turno.operario_id == operario_id,
+                Turno.fecha_programada == fecha_programada,
+                Turno.estado.notin_(RELEASED_SLOT_STATES),
+            )
+            .limit(1)
+        )
+        return self.db.execute(stmt).scalar_one_or_none() is not None
+
     def get_next_sequence_for_service(self, codigo_servicio: str) -> int:
         prefix = f"{codigo_servicio.strip().upper()}-"
         stmt = select(Turno.codigo_turno).where(Turno.codigo_turno.like(f"{prefix}%"))
@@ -145,11 +164,13 @@ class TurnoRepository:
     def create(self, turno: Turno) -> Turno:
         self.db.add(turno)
         self.db.commit()
+        self.db.expire(turno)
         loaded = self.get_by_id(turno.id)
         return loaded if loaded is not None else turno
 
     def update(self, turno: Turno) -> Turno:
         self.db.add(turno)
         self.db.commit()
+        self.db.expire(turno)
         loaded = self.get_by_id(turno.id)
         return loaded if loaded is not None else turno

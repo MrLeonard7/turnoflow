@@ -40,6 +40,14 @@ TERMINAL_STATES = {
 }
 
 
+def _normalize_slot_datetime(dt: datetime | None) -> datetime:
+    if dt is None:
+        return datetime.now(timezone.utc).replace(microsecond=0)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc, microsecond=0)
+    return dt.astimezone(timezone.utc).replace(microsecond=0)
+
+
 class TurnoService:
     """Orquesta creación, cola prioritaria y transiciones válidas de turnos."""
 
@@ -51,7 +59,7 @@ class TurnoService:
     def create_turno(self, data: TurnoCreateRequest, current_user: Usuario) -> Turno:
         target_user_id = current_user.id
         if data.usuario_id is not None and data.usuario_id != current_user.id:
-            if current_user.rol not in (RolUsuario.OPERADOR, RolUsuario.ADMIN):
+            if current_user.rol not in (RolUsuario.OPERARIO, RolUsuario.ADMIN):
                 raise ForbiddenError(
                     "Un cliente solo puede solicitar turnos a nombre propio."
                 )
@@ -70,6 +78,24 @@ class TurnoService:
                 f"El servicio '{servicio.nombre}' no se encuentra activo."
             )
 
+        fecha_slot = _normalize_slot_datetime(data.fecha_programada)
+
+        if data.operario_id is not None:
+            operario = self.usuario_repo.get_by_id(data.operario_id)
+            if not operario:
+                raise NotFoundError(f"Operario con id {data.operario_id} no encontrado.")
+            if not operario.activo or operario.rol != RolUsuario.OPERARIO:
+                raise BusinessRuleError(
+                    "El usuario seleccionado no es un operario activo."
+                )
+            if self.turno_repo.has_operario_slot_conflict(
+                operario_id=operario.id,
+                fecha_programada=fecha_slot,
+            ):
+                raise ConflictError(
+                    "El operario ya tiene un turno asignado en esa fecha y hora."
+                )
+
         if self.turno_repo.has_active_turno_for_user_and_service(
             usuario_id=target_user_id,
             servicio_id=servicio.id,
@@ -85,9 +111,10 @@ class TurnoService:
             codigo_turno=codigo_turno,
             usuario_id=target_user_id,
             servicio_id=servicio.id,
+            operario_id=data.operario_id,
             estado=EstadoTurno.PENDIENTE,
             prioridad=data.prioridad,
-            fecha_programada=data.fecha_programada or datetime.now(timezone.utc),
+            fecha_programada=fecha_slot,
             observaciones=data.observaciones.strip() if data.observaciones else None,
         )
         return self.turno_repo.create(turno)
@@ -129,9 +156,9 @@ class TurnoService:
         servicio_id: int | None = None,
         observaciones: str | None = None,
     ) -> Turno:
-        if current_user.rol not in (RolUsuario.OPERADOR, RolUsuario.ADMIN):
+        if current_user.rol not in (RolUsuario.OPERARIO, RolUsuario.ADMIN):
             raise ForbiddenError(
-                "Solo operadores o administradores pueden llamar el siguiente turno."
+                "Solo operarios o administradores pueden llamar el siguiente turno."
             )
 
         if servicio_id is not None:
@@ -144,7 +171,7 @@ class TurnoService:
             raise NotFoundError("No hay turnos pendientes en la cola.")
 
         siguiente.estado = EstadoTurno.EN_ATENCION
-        siguiente.operador_id = current_user.id
+        siguiente.operario_id = current_user.id
         siguiente.llamado_en = datetime.now(timezone.utc)
         if observaciones is not None:
             siguiente.observaciones = observaciones.strip()
@@ -187,16 +214,16 @@ class TurnoService:
         if data.estado == EstadoTurno.EN_ATENCION:
             if turno.llamado_en is None:
                 turno.llamado_en = now
-            if current_user.rol in (RolUsuario.OPERADOR, RolUsuario.ADMIN):
-                turno.operador_id = current_user.id
+            if current_user.rol in (RolUsuario.OPERARIO, RolUsuario.ADMIN):
+                turno.operario_id = current_user.id
 
         if data.estado in TERMINAL_STATES:
             turno.finalizado_en = now
             if (
-                current_user.rol in (RolUsuario.OPERADOR, RolUsuario.ADMIN)
-                and turno.operador_id is None
+                current_user.rol in (RolUsuario.OPERARIO, RolUsuario.ADMIN)
+                and turno.operario_id is None
             ):
-                turno.operador_id = current_user.id
+                turno.operario_id = current_user.id
 
         if data.observaciones is not None:
             turno.observaciones = data.observaciones.strip()

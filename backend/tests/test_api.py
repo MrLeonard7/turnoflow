@@ -14,6 +14,7 @@ from app.core.security import hash_password, verify_password
 from app.domain.enums import RolUsuario
 from app.domain.models import Servicio, Usuario
 from app.infrastructure.database import Base, get_db
+from app.infrastructure.seed_db import DEFAULT_SEED_PASSWORD, seed_database
 from app.main import app
 
 
@@ -52,21 +53,30 @@ def db_session(tmp_path: Path) -> Generator[Session, None, None]:
 def client(db_session: Session) -> Generator[TestClient, None, None]:
     """Retorna un TestClient con la sesión de BD sobreescrita y datos base."""
     admin = Usuario(
-        nombre_completo="Admin Prueba",
-        documento_identidad="9000000001",
-        correo="admin@turnoflow.co",
-        telefono="+57 3000000001",
-        password_hash=hash_password("Admin123!"),
+        nombre_completo="Recepcion TurnoFlow",
+        documento_identidad="1010100001",
+        correo="recepcion@turnoflow.co",
+        telefono="+57 3001000001",
+        password_hash=hash_password(DEFAULT_SEED_PASSWORD),
         rol=RolUsuario.ADMIN,
         activo=True,
     )
-    operador = Usuario(
-        nombre_completo="Operador Prueba",
-        documento_identidad="9000000002",
-        correo="operador@turnoflow.co",
-        telefono="+57 3000000002",
-        password_hash=hash_password("Operador123!"),
-        rol=RolUsuario.OPERADOR,
+    operario1 = Usuario(
+        nombre_completo="Andres Castaneda",
+        documento_identidad="1010100002",
+        correo="operario1@turnoflow.co",
+        telefono="+57 3001000002",
+        password_hash=hash_password(DEFAULT_SEED_PASSWORD),
+        rol=RolUsuario.OPERARIO,
+        activo=True,
+    )
+    operario2 = Usuario(
+        nombre_completo="Juliana Morales",
+        documento_identidad="1010100003",
+        correo="operario2@turnoflow.co",
+        telefono="+57 3001000003",
+        password_hash=hash_password(DEFAULT_SEED_PASSWORD),
+        rol=RolUsuario.OPERARIO,
         activo=True,
     )
     servicio_atn = Servicio(
@@ -85,7 +95,7 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
         modulo_atencion="Módulo 2",
         activo=True,
     )
-    db_session.add_all([admin, operador, servicio_atn, servicio_caj])
+    db_session.add_all([admin, operario1, operario2, servicio_atn, servicio_caj])
     db_session.commit()
 
     def _override_get_db() -> Generator[Session, None, None]:
@@ -139,11 +149,16 @@ def test_password_hashing_and_seed_sql_hashes() -> None:
     seed_path = Path(__file__).resolve().parents[2] / "database" / "seed.sql"
     seed_sql = seed_path.read_text(encoding="utf-8")
     hashes = re.findall(r"pbkdf2_sha256\$\d+\$[0-9a-f]+\$[0-9a-f]+", seed_sql)
-    assert len(hashes) == 4
-    assert verify_password("Admin123!", hashes[0]) is True
-    assert verify_password("Operador123!", hashes[1]) is True
-    assert verify_password("Cliente123!", hashes[2]) is True
-    assert verify_password("Cliente123!", hashes[3]) is True
+    assert len(hashes) == 5
+    for seed_hash in hashes:
+        assert verify_password(DEFAULT_SEED_PASSWORD, seed_hash) is True
+
+
+def test_seed_database_idempotent(db_session: Session) -> None:
+    first_counts = seed_database(db=db_session)
+    second_counts = seed_database(db=db_session)
+    assert first_counts == {"usuarios": 5, "servicios": 4, "turnos": 3}
+    assert second_counts == {"usuarios": 5, "servicios": 4, "turnos": 3}
 
 
 def test_health_endpoints(client: TestClient) -> None:
@@ -155,7 +170,7 @@ def test_health_endpoints(client: TestClient) -> None:
         assert body["database"] == "ok"
 
 
-def test_auth_register_duplicate_login_and_me(client: TestClient) -> None:
+def test_auth_register_duplicate_login_401_and_me(client: TestClient) -> None:
     reg_payload = {
         "nombre_completo": "Camila Andrea Torres",
         "documento_identidad": "1099887766",
@@ -185,7 +200,7 @@ def test_auth_register_duplicate_login_and_me(client: TestClient) -> None:
     assert me_resp.json()["correo"] == "camila.torres@turnoflow.co"
 
 
-def test_rbac_usuarios_y_servicios(client: TestClient) -> None:
+def test_listado_operarios_y_rbac_usuarios(client: TestClient) -> None:
     reg = client.post(
         "/api/v1/auth/register",
         json={
@@ -197,23 +212,58 @@ def test_rbac_usuarios_y_servicios(client: TestClient) -> None:
     ).json()
     cliente_headers = _auth_header(reg["access_token"])
 
-    admin_login = _login(client, "admin@turnoflow.co", "Admin123!")
+    admin_login = _login(client, "recepcion@turnoflow.co", DEFAULT_SEED_PASSWORD)
     admin_headers = _auth_header(admin_login["access_token"])
 
+    # Un cliente no puede listar todos los usuarios (403), pero sí consultar operarios disponibles
     assert client.get("/api/v1/usuarios", headers=cliente_headers).status_code == 403
+
+    operarios_resp = client.get("/api/v1/usuarios/operarios", headers=cliente_headers)
+    assert operarios_resp.status_code == 200
+    operarios = operarios_resp.json()
+    assert len(operarios) == 2
+    assert {op["correo"] for op in operarios} == {
+        "operario1@turnoflow.co",
+        "operario2@turnoflow.co",
+    }
+    assert all(op["rol"] == "operario" and op["activo"] is True for op in operarios)
+
+    users_resp = client.get("/api/v1/usuarios", headers=admin_headers)
+    assert users_resp.status_code == 200
+    assert len(users_resp.json()) >= 4
+
+
+def test_crud_servicios(client: TestClient) -> None:
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "nombre_completo": "Cliente Servicios",
+            "documento_identidad": "1066778899",
+            "correo": "servicios.cliente@turnoflow.co",
+            "password": "Password123!",
+        },
+    ).json()
+    cliente_headers = _auth_header(reg["access_token"])
+    admin_headers = _auth_header(
+        _login(client, "recepcion@turnoflow.co", DEFAULT_SEED_PASSWORD)["access_token"]
+    )
+
+    # Lectura pública
+    list_resp = client.get("/api/v1/servicios")
+    assert list_resp.status_code == 200
+    assert len(list_resp.json()) >= 2
+
+    # Creación bloqueada para cliente
     assert (
         client.post(
             "/api/v1/servicios",
             headers=cliente_headers,
-            json={"codigo": "NEW", "nombre": "Nuevo Servicio"},
+            json={"codigo": "PQR", "nombre": "Peticiones y Quejas"},
         ).status_code
         == 403
     )
 
-    users_resp = client.get("/api/v1/usuarios", headers=admin_headers)
-    assert users_resp.status_code == 200
-    assert len(users_resp.json()) >= 3
-
+    # Creación por admin
     create_srv = client.post(
         "/api/v1/servicios",
         headers=admin_headers,
@@ -229,17 +279,119 @@ def test_rbac_usuarios_y_servicios(client: TestClient) -> None:
     srv = create_srv.json()
     assert srv["codigo"] == "PQR"
 
+    # Código duplicado -> 409
+    dup_srv = client.post(
+        "/api/v1/servicios",
+        headers=admin_headers,
+        json={"codigo": "PQR", "nombre": "Otro Nombre"},
+    )
+    assert dup_srv.status_code == 409
+
+    # Lectura detalle + actualización + desactivación lógica
+    get_srv = client.get(f"/api/v1/servicios/{srv['id']}")
+    assert get_srv.status_code == 200
+    assert get_srv.json()["nombre"] == "Peticiones y Quejas"
+
     patch_srv = client.patch(
         f"/api/v1/servicios/{srv['id']}",
         headers=admin_headers,
-        json={"modulo_atencion": "Módulo 6"},
+        json={"modulo_atencion": "Módulo 6", "duracion_estimada_min": 25},
     )
     assert patch_srv.status_code == 200
     assert patch_srv.json()["modulo_atencion"] == "Módulo 6"
+    assert patch_srv.json()["duracion_estimada_min"] == 25
 
     del_srv = client.delete(f"/api/v1/servicios/{srv['id']}", headers=admin_headers)
     assert del_srv.status_code == 200
     assert del_srv.json()["activo"] is False
+
+
+def test_turnos_enriquecidos_conflicto_horario_y_cancelacion_libera_slot(
+    client: TestClient,
+) -> None:
+    c1 = client.post(
+        "/api/v1/auth/register",
+        json={
+            "nombre_completo": "Cliente Horario Uno",
+            "documento_identidad": "1044444441",
+            "correo": "horario1@turnoflow.co",
+            "password": "Password123!",
+        },
+    ).json()
+    c2 = client.post(
+        "/api/v1/auth/register",
+        json={
+            "nombre_completo": "Cliente Horario Dos",
+            "documento_identidad": "1044444442",
+            "correo": "horario2@turnoflow.co",
+            "password": "Password123!",
+        },
+    ).json()
+
+    c1_headers = _auth_header(c1["access_token"])
+    c2_headers = _auth_header(c2["access_token"])
+
+    servicios = client.get("/api/v1/servicios?solo_activos=true").json()
+    atn_id = next(s["id"] for s in servicios if s["codigo"] == "ATN")
+    operarios = client.get("/api/v1/usuarios/operarios", headers=c1_headers).json()
+    operario1 = next(op for op in operarios if op["correo"] == "operario1@turnoflow.co")
+
+    slot_iso = "2026-12-20T15:30:00Z"
+
+    # Creación de turno con campos enriquecidos
+    t1 = client.post(
+        "/api/v1/turnos",
+        headers=c1_headers,
+        json={
+            "servicio_id": atn_id,
+            "operario_id": operario1["id"],
+            "prioridad": "normal",
+            "fecha_programada": slot_iso,
+        },
+    )
+    assert t1.status_code == 201
+    t1_body = t1.json()
+    assert t1_body["codigo_turno"] == "ATN-001"
+    assert t1_body["cliente_nombre"] == "Cliente Horario Uno"
+    assert t1_body["operario_nombre"] == "Andres Castaneda"
+    assert t1_body["servicio_nombre"] == "Atención General"
+
+    # Otro cliente intenta reservar mismo operario + fecha + hora -> 409
+    conflict_resp = client.post(
+        "/api/v1/turnos",
+        headers=c2_headers,
+        json={
+            "servicio_id": atn_id,
+            "operario_id": operario1["id"],
+            "prioridad": "normal",
+            "fecha_programada": slot_iso,
+        },
+    )
+    assert conflict_resp.status_code == 409
+
+    # Cliente 1 cancela su turno -> libera el horario
+    cancel_resp = client.patch(
+        f"/api/v1/turnos/{t1_body['id']}/estado",
+        headers=c1_headers,
+        json={"estado": "cancelado", "observaciones": "No puedo asistir."},
+    )
+    assert cancel_resp.status_code == 200
+    assert cancel_resp.json()["estado"] == "cancelado"
+
+    # Cliente 2 ahora puede reservar exactamente el mismo operario y horario -> 201
+    rebook_resp = client.post(
+        "/api/v1/turnos",
+        headers=c2_headers,
+        json={
+            "servicio_id": atn_id,
+            "operario_id": operario1["id"],
+            "prioridad": "normal",
+            "fecha_programada": slot_iso,
+        },
+    )
+    assert rebook_resp.status_code == 201
+    assert rebook_resp.json()["codigo_turno"] == "ATN-002"
+    assert rebook_resp.json()["cliente_nombre"] == "Cliente Horario Dos"
 
 
 def test_turnos_prioridad_cola_transiciones_y_permisos(client: TestClient) -> None:
@@ -274,7 +426,9 @@ def test_turnos_prioridad_cola_transiciones_y_permisos(client: TestClient) -> No
     c1_headers = _auth_header(c1["access_token"])
     c2_headers = _auth_header(c2["access_token"])
     c3_headers = _auth_header(c3["access_token"])
-    op_headers = _auth_header(_login(client, "operador@turnoflow.co", "Operador123!")["access_token"])
+    op_headers = _auth_header(
+        _login(client, "operario1@turnoflow.co", DEFAULT_SEED_PASSWORD)["access_token"]
+    )
 
     servicios = client.get("/api/v1/servicios?solo_activos=true").json()
     atn_id = next(s["id"] for s in servicios if s["codigo"] == "ATN")
@@ -314,21 +468,22 @@ def test_turnos_prioridad_cola_transiciones_y_permisos(client: TestClient) -> No
     t3_body = t3.json()
     assert t3_body["codigo_turno"] == "CAJ-001"
 
-    # El tablero público no debe exponer PII (usuario_id, usuario_nombre, correo)
+    # El tablero público no debe exponer PII
     cola_resp = client.get("/api/v1/turnos/cola")
     assert cola_resp.status_code == 200
     cola = cola_resp.json()
     assert len(cola) == 3
-    assert "usuario_nombre" not in cola[0]
+    assert "cliente_nombre" not in cola[0]
     assert "usuario_id" not in cola[0]
 
-    # El operador llama al siguiente: debe salir ATN-002 (urgente) primero
+    # El operario llama al siguiente: debe salir ATN-002 (urgente) primero
     llamado = client.post("/api/v1/turnos/llamar-siguiente", headers=op_headers)
     assert llamado.status_code == 200
     assert llamado.json()["codigo_turno"] == "ATN-002"
     assert llamado.json()["estado"] == "en_atencion"
+    assert llamado.json()["operario_nombre"] == "Andres Castaneda"
 
-    # Operador finaliza ATN-002 -> atendido
+    # Operario finaliza ATN-002 -> atendido
     atendido = client.patch(
         f"/api/v1/turnos/{t2_body['id']}/estado",
         headers=op_headers,
@@ -338,7 +493,7 @@ def test_turnos_prioridad_cola_transiciones_y_permisos(client: TestClient) -> No
     assert atendido.json()["estado"] == "atendido"
     assert atendido.json()["finalizado_en"] is not None
 
-    # No se permite transicionar desde un estado terminal
+    # No se permite transicionar tras atendido -> 400
     invalid_trans = client.patch(
         f"/api/v1/turnos/{t2_body['id']}/estado",
         headers=op_headers,
@@ -346,15 +501,6 @@ def test_turnos_prioridad_cola_transiciones_y_permisos(client: TestClient) -> No
     )
     assert invalid_trans.status_code == 400
 
-    # Cliente 1 no puede ver turno ajeno (Cliente 3)
+    # Cliente 1 no puede ver turno ajeno (Cliente 3) -> 403
     forbidden_view = client.get(f"/api/v1/turnos/{t3_body['id']}", headers=c1_headers)
     assert forbidden_view.status_code == 403
-
-    # Cliente 1 cancela su propio turno pendiente
-    cancel_own = client.patch(
-        f"/api/v1/turnos/{t1_body['id']}/estado",
-        headers=c1_headers,
-        json={"estado": "cancelado"},
-    )
-    assert cancel_own.status_code == 200
-    assert cancel_own.json()["estado"] == "cancelado"

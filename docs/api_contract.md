@@ -8,13 +8,14 @@
 
 ## 1. Matriz de Roles y Permisos
 
-| Endpoint | Público | `cliente` | `operador` | `admin` |
+| Endpoint | Público | `cliente` | `operario` | `admin` |
 | --- | :---: | :---: | :---: | :---: |
 | `GET /health`, `GET /api/v1/health` | Si | Si | Si | Si |
 | `POST /api/v1/auth/register` | Si | Si | Si | Si |
 | `POST /api/v1/auth/login` | Si | Si | Si | Si |
 | `GET /api/v1/auth/me` | No | Si | Si | Si |
 | `GET /api/v1/usuarios` | No | No | Si | Si |
+| `GET /api/v1/usuarios/operarios` | No | Si | Si | Si |
 | `POST /api/v1/usuarios` | No | No | No | Si |
 | `GET /api/v1/usuarios/{id}` | No | Solo propio | Si | Si |
 | `PATCH /api/v1/usuarios/{id}` | No | No | No | Si |
@@ -49,7 +50,7 @@
 - `401 Unauthorized`: credenciales incorrectas, token ausente, expirado o inválido.
 - `403 Forbidden`: rol insuficiente o intento de acceso a recurso de otro usuario.
 - `404 Not Found`: recurso inexistente o cola sin turnos pendientes.
-- `409 Conflict`: correo, documento o código duplicado, o turno activo duplicado para el mismo usuario y servicio.
+- `409 Conflict`: correo, documento o código duplicado, turno activo duplicado para el mismo usuario y servicio, o conflicto de horario para el mismo operario y fecha/hora (`operario_id` + `fecha_programada`).
 - `422 Unprocessable Entity`: error de validación de esquema Pydantic.
 
 Formato de respuesta de error:
@@ -128,7 +129,7 @@ Registra un usuario con rol `cliente` y devuelve su JWT inicial.
 ```json
 {
   "correo": "maria.gomez@turnoflow.co",
-  "password": "Cliente123!"
+  "password": "TurnoFlow123*"
 }
 ```
 
@@ -142,9 +143,10 @@ Requiere Bearer token. Retorna `UsuarioResponse` (`200 OK`).
 
 ### 4.3 Usuarios (`/api/v1/usuarios`)
 
-- `GET /api/v1/usuarios?rol=cliente&activo=true` (`operador` / `admin`): lista de `UsuarioResponse`.
-- `POST /api/v1/usuarios` (`admin`, `201 Created`): crea cuenta con campo adicional `"rol": "operador" | "admin" | "cliente"` y `"activo": true`.
-- `GET /api/v1/usuarios/{usuario_id}` (propio usuario, `operador` o `admin`): retorna `UsuarioResponse`.
+- `GET /api/v1/usuarios?rol=cliente&activo=true` (`operario` / `admin`): lista de `UsuarioResponse`.
+- `GET /api/v1/usuarios/operarios` (autenticado): lista de operarios activos disponibles (`rol=operario`, `activo=true`).
+- `POST /api/v1/usuarios` (`admin`, `201 Created`): crea cuenta con campo adicional `"rol": "operario" | "admin" | "cliente"` y `"activo": true`.
+- `GET /api/v1/usuarios/{usuario_id}` (propio usuario, `operario` o `admin`): retorna `UsuarioResponse`.
 - `PATCH /api/v1/usuarios/{usuario_id}` (`admin`): actualiza `nombre_completo`, `documento_identidad`, `telefono`, `rol` o `activo`.
 
 ---
@@ -198,7 +200,9 @@ Requiere Bearer token. Retorna `UsuarioResponse` (`200 OK`).
 ```json
 {
   "servicio_id": 1,
+  "operario_id": 2,
   "prioridad": "normal",
+  "fecha_programada": "2026-12-20T15:00:00Z",
   "observaciones": "Consulta de trámite."
 }
 ```
@@ -209,12 +213,12 @@ Requiere Bearer token. Retorna `UsuarioResponse` (`200 OK`).
 {
   "id": 4,
   "codigo_turno": "ATN-002",
-  "usuario_id": 3,
+  "usuario_id": 4,
   "servicio_id": 1,
-  "operador_id": null,
+  "operario_id": 2,
   "estado": "pendiente",
   "prioridad": "normal",
-  "fecha_programada": "2026-12-15T15:42:00Z",
+  "fecha_programada": "2026-12-20T15:00:00Z",
   "llamado_en": null,
   "finalizado_en": null,
   "observaciones": "Consulta de trámite.",
@@ -223,7 +227,8 @@ Requiere Bearer token. Retorna `UsuarioResponse` (`200 OK`).
   "servicio_codigo": "ATN",
   "servicio_nombre": "Atención General",
   "modulo_atencion": "Módulo 1",
-  "usuario_nombre": "Maria Fernanda Gomez"
+  "cliente_nombre": "Maria Fernanda Gomez",
+  "operario_nombre": "Andres Castaneda"
 }
 ```
 
@@ -235,7 +240,7 @@ Retorna lista de `TurnoResponse` (el `cliente` solo visualiza sus propios turnos
 
 Retorna `TurnoResponse` del turno consultado (validando propiedad para `cliente`).
 
-#### `POST /api/v1/turnos/llamar-siguiente` (`operador` / `admin`)
+#### `POST /api/v1/turnos/llamar-siguiente` (`operario` / `admin`)
 
 Body opcional:
 

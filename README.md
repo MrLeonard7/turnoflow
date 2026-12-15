@@ -71,17 +71,20 @@ backend/app/
 1. Cree un proyecto en **Supabase** o **Neon** (o utilice PostgreSQL 15+ local).
 2. Ejecute en el editor SQL en este orden:
    - `database/schema.sql` (tablas `usuarios`, `servicios`, `turnos`, índices y triggers `actualizado_en`).
-   - `database/seed.sql` (cuentas iniciales, 5 servicios de Bogotá y 3 turnos de ejemplo).
+   - `database/seed.sql` (cuentas iniciales, 4 servicios de Bogotá y 3 turnos de ejemplo).
 3. Ambos scripts son idempotentes y pueden re-ejecutarse de forma segura.
 
-### Credenciales iniciales (`seed.sql`)
+### Credenciales iniciales (`seed.sql` y `seed_db.py`)
+
+Contraseña común para todas las cuentas de prueba: `TurnoFlow123*`
 
 | Correo | Contraseña | Rol |
 | --- | --- | --- |
-| `admin@turnoflow.co` | `Admin123!` | `admin` |
-| `operador@turnoflow.co` | `Operador123!` | `operador` |
-| `maria.gomez@turnoflow.co` | `Cliente123!` | `cliente` |
-| `carlos.rojas@turnoflow.co` | `Cliente123!` | `cliente` |
+| `recepcion@turnoflow.co` | `TurnoFlow123*` | `admin` |
+| `operario1@turnoflow.co` | `TurnoFlow123*` | `operario` |
+| `operario2@turnoflow.co` | `TurnoFlow123*` | `operario` |
+| `maria.gomez@turnoflow.co` | `TurnoFlow123*` | `cliente` |
+| `carlos.rojas@turnoflow.co` | `TurnoFlow123*` | `cliente` |
 
 ---
 
@@ -100,6 +103,7 @@ uvicorn app.main:app --reload
 - **Documentación interactiva Swagger UI:** `http://127.0.0.1:8000/docs`
 - **Healthcheck:** `http://127.0.0.1:8000/health`
 - Si `DATABASE_URL` está vacía en `.env`, FastAPI inicializará automáticamente `backend/turnoflow_local.db` (SQLite).
+- Para poblar datos iniciales en local, ejecute `python -m app.infrastructure.seed_db` desde `backend/`.
 - Si `DATABASE_URL` usa el esquema `postgres://` o `postgresql://`, el backend lo normaliza automáticamente a `postgresql+psycopg://`.
 
 ---

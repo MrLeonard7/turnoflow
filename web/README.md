@@ -17,4 +17,4 @@ cd web
 python -m http.server 5500
 ```
 
-3. Abra `http://127.0.0.1:5500` en el navegador y pruebe con las credenciales seed (`maria.gomez@turnoflow.co` / `Cliente123!` o registre un nuevo usuario desde `/docs`).
+3. Abra `http://127.0.0.1:5500` en el navegador y pruebe con las credenciales seed (`maria.gomez@turnoflow.co` / `TurnoFlow123*` o registre un nuevo usuario desde `/docs`).

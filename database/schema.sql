@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     telefono VARCHAR(30),
     password_hash VARCHAR(255) NOT NULL,
     rol VARCHAR(20) NOT NULL DEFAULT 'cliente'
-        CHECK (rol IN ('cliente', 'operador', 'admin')),
+        CHECK (rol IN ('cliente', 'operario', 'admin')),
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS turnos (
     codigo_turno VARCHAR(20) NOT NULL UNIQUE,
     usuario_id BIGINT NOT NULL REFERENCES usuarios(id) ON DELETE RESTRICT,
     servicio_id BIGINT NOT NULL REFERENCES servicios(id) ON DELETE RESTRICT,
-    operador_id BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
+    operario_id BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
     estado VARCHAR(20) NOT NULL DEFAULT 'pendiente'
         CHECK (estado IN ('pendiente', 'en_atencion', 'atendido', 'cancelado', 'no_presentado')),
     prioridad VARCHAR(20) NOT NULL DEFAULT 'normal'
@@ -88,7 +88,10 @@ CREATE TABLE IF NOT EXISTS turnos (
 CREATE INDEX IF NOT EXISTS idx_turnos_cola ON turnos (estado, prioridad, fecha_programada);
 CREATE INDEX IF NOT EXISTS idx_turnos_usuario_id ON turnos (usuario_id);
 CREATE INDEX IF NOT EXISTS idx_turnos_servicio_id ON turnos (servicio_id);
-CREATE INDEX IF NOT EXISTS idx_turnos_operador_id ON turnos (operador_id);
+CREATE INDEX IF NOT EXISTS idx_turnos_operario_id ON turnos (operario_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_turnos_operario_horario_activo
+    ON turnos (operario_id, fecha_programada)
+    WHERE operario_id IS NOT NULL AND estado NOT IN ('cancelado', 'no_presentado');
 
 DROP TRIGGER IF EXISTS trg_turnos_actualizado_en ON turnos;
 CREATE TRIGGER trg_turnos_actualizado_en

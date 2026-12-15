@@ -7,7 +7,7 @@ class RolUsuario(str, Enum):
     """Roles de acceso en el sistema."""
 
     CLIENTE = "cliente"
-    OPERADOR = "operador"
+    OPERARIO = "operario"
     ADMIN = "admin"
 
 

@@ -21,18 +21,31 @@ router = APIRouter(prefix="/api/v1/usuarios", tags=["Usuarios"])
 @router.get(
     "",
     response_model=list[UsuarioResponse],
-    summary="Listar usuarios (admin u operador)",
+    summary="Listar usuarios (admin u operario)",
 )
 def list_usuarios(
     rol: RolUsuario | None = Query(default=None),
     activo: bool | None = Query(default=None),
     _current_user: Usuario = Depends(
-        require_roles(RolUsuario.ADMIN, RolUsuario.OPERADOR)
+        require_roles(RolUsuario.ADMIN, RolUsuario.OPERARIO)
     ),
     db: Session = Depends(get_db),
 ) -> list[UsuarioResponse]:
     usuarios = AuthService(db).list_users(rol=rol, activo=activo)
     return [UsuarioResponse.model_validate(u) for u in usuarios]
+
+
+@router.get(
+    "/operarios",
+    response_model=list[UsuarioResponse],
+    summary="Listar operarios activos disponibles",
+)
+def list_operarios(
+    _current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[UsuarioResponse]:
+    operarios = AuthService(db).list_users(rol=RolUsuario.OPERARIO, activo=True)
+    return [UsuarioResponse.model_validate(u) for u in operarios]
 
 
 @router.post(

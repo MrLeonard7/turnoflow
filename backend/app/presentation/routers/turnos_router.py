@@ -35,12 +35,12 @@ def get_cola_publica(
 @router.post(
     "/llamar-siguiente",
     response_model=TurnoResponse,
-    summary="Llamar el siguiente turno prioritario de la cola (operador/admin)",
+    summary="Llamar el siguiente turno prioritario de la cola (operario/admin)",
 )
 def llamar_siguiente(
     payload: TurnoLlamarSiguienteRequest | None = Body(default=None),
     current_user: Usuario = Depends(
-        require_roles(RolUsuario.OPERADOR, RolUsuario.ADMIN)
+        require_roles(RolUsuario.OPERARIO, RolUsuario.ADMIN)
     ),
     db: Session = Depends(get_db),
 ) -> TurnoResponse:
@@ -72,7 +72,7 @@ def create_turno(
 @router.get(
     "",
     response_model=list[TurnoResponse],
-    summary="Listar turnos propios (cliente) o globales (operador/admin)",
+    summary="Listar turnos propios (cliente) o globales (operario/admin)",
 )
 def list_turnos(
     servicio_id: int | None = Query(default=None, ge=1),

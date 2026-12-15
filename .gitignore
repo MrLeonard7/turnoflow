@@ -30,6 +30,11 @@ htmlcov/
 .tox/
 .nox/
 
+# Empaquetado y compilación
+dist/
+build/
+*.spec
+
 # IDEs y editores
 .vscode/
 .idea/
@@ -39,8 +44,6 @@ htmlcov/
 
 # Node / Web / Mobile
 node_modules/
-dist/
-build/
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
@@ -48,14 +51,3 @@ build/
 # Sistema operativo
 .DS_Store
 Thumbs.db
-
-.venv/
-*.db
-__pycache__/
-.pytest_cache/
-
-.venv/
-*.db
-
-.venv/
-*.db

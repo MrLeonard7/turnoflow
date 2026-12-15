@@ -117,13 +117,14 @@ class TurnoCreateRequest(BaseModel):
     """Solicitud de creación de turno."""
 
     servicio_id: int = Field(..., ge=1)
+    operario_id: int | None = Field(default=None, ge=1)
     prioridad: PrioridadTurno = PrioridadTurno.NORMAL
     fecha_programada: datetime | None = None
     observaciones: str | None = Field(default=None, max_length=500)
     usuario_id: int | None = Field(
         default=None,
         ge=1,
-        description="Opcional para operadores o administradores que registran turnos de terceros.",
+        description="Opcional para operarios o administradores que registran turnos de terceros.",
     )
 
 
@@ -150,7 +151,7 @@ class TurnoResponse(BaseModel):
     codigo_turno: str
     usuario_id: int
     servicio_id: int
-    operador_id: int | None
+    operario_id: int | None
     estado: EstadoTurno
     prioridad: PrioridadTurno
     fecha_programada: datetime
@@ -162,7 +163,8 @@ class TurnoResponse(BaseModel):
     servicio_codigo: str | None = None
     servicio_nombre: str | None = None
     modulo_atencion: str | None = None
-    usuario_nombre: str | None = None
+    cliente_nombre: str | None = None
+    operario_nombre: str | None = None
 
 
 class TurnoColaItemResponse(BaseModel):

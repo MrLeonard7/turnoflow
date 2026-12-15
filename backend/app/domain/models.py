@@ -28,7 +28,7 @@ def _enum_values(enum_cls: type[RolUsuario | EstadoTurno | PrioridadTurno]) -> l
 
 
 class Usuario(Base):
-    """Representa clientes, operadores de módulo y administradores."""
+    """Representa clientes, operarios de módulo y administradores."""
 
     __tablename__ = "usuarios"
     __table_args__ = (
@@ -61,8 +61,8 @@ class Usuario(Base):
     )
     turnos_atendidos: Mapped[list["Turno"]] = relationship(
         "Turno",
-        back_populates="operador",
-        foreign_keys="Turno.operador_id",
+        back_populates="operario",
+        foreign_keys="Turno.operario_id",
     )
 
 
@@ -100,7 +100,7 @@ class Turno(Base):
         Index("idx_turnos_cola", "estado", "prioridad", "fecha_programada"),
         Index("idx_turnos_usuario_id", "usuario_id"),
         Index("idx_turnos_servicio_id", "servicio_id"),
-        Index("idx_turnos_operador_id", "operador_id"),
+        Index("idx_turnos_operario_id", "operario_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -111,7 +111,7 @@ class Turno(Base):
     servicio_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("servicios.id", ondelete="RESTRICT"), nullable=False
     )
-    operador_id: Mapped[int | None] = mapped_column(
+    operario_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True
     )
     estado: Mapped[EstadoTurno] = mapped_column(
@@ -143,10 +143,10 @@ class Turno(Base):
         foreign_keys=[usuario_id],
     )
     servicio: Mapped["Servicio"] = relationship("Servicio", back_populates="turnos")
-    operador: Mapped["Usuario | None"] = relationship(
+    operario: Mapped["Usuario | None"] = relationship(
         "Usuario",
         back_populates="turnos_atendidos",
-        foreign_keys=[operador_id],
+        foreign_keys=[operario_id],
     )
 
     @property
@@ -162,5 +162,9 @@ class Turno(Base):
         return self.servicio.modulo_atencion if self.servicio else None
 
     @property
-    def usuario_nombre(self) -> str | None:
+    def cliente_nombre(self) -> str | None:
         return self.usuario.nombre_completo if self.usuario else None
+
+    @property
+    def operario_nombre(self) -> str | None:
+        return self.operario.nombre_completo if self.operario else None
