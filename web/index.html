@@ -14,6 +14,7 @@
   input,select,button{width:100%;padding:11px;margin:6px 0;border-radius:8px;border:1px solid #cbd5e1;font-size:15px}
   button{background:#2563eb;color:#fff;border:none;cursor:pointer;font-weight:700}
   button.sec{background:#0ea5e9} button:hover{opacity:.9}
+  button.danger{background:#dc2626} button.small{width:auto;padding:7px 12px;font-size:13px;margin:6px 0 0}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .ok{color:#15803d;font-weight:700} .err{color:#dc2626;font-weight:700}
   .servicio{border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin:8px 0}
@@ -43,14 +44,30 @@
     </div>
     <p id="msgAuth"></p><p id="miPerfil"></p>
   </div>
+
   <div class="card">
     <h2>2. Servicios disponibles</h2>
-    <p>Consulta en vivo desde la API desplegada en Render.</p>
     <button onclick="cargarServicios()">🔄 Consultar servicios</button>
     <div id="listaServicios">Pulsa el botón para cargar los servicios...</div>
   </div>
+
   <div class="card">
-    <h2>3. Mis turnos</h2>
+    <h2>3. Reservar turno</h2>
+    <p class="muted">Primero inicia sesión y carga los servicios. Luego elige y reserva.</p>
+    <label>Servicio</label>
+    <select id="selServicio"><option value="">-- Carga los servicios primero --</option></select>
+    <label>Prioridad</label>
+    <select id="selPrioridad">
+      <option value="normal">Normal</option>
+      <option value="preferencial">Preferencial</option>
+      <option value="urgente">Urgente</option>
+    </select>
+    <button onclick="reservarTurno()">🎫 Reservar turno</button>
+    <p id="msgReserva"></p>
+  </div>
+
+  <div class="card">
+    <h2>4. Mis turnos</h2>
     <button class="sec" onclick="cargarMisTurnos()">Ver mis turnos</button>
     <div id="misTurnos"></div>
   </div>
@@ -60,7 +77,6 @@ const API = "https://turnoflow-api-ie33.onrender.com";
 const getToken = () => localStorage.getItem("turnoflow_token");
 let serviciosCache = [];
 
-// Busca el tiempo en CUALQUIER nombre que use la API, para no volver a mostrar "? min"
 function getTiempo(s){
   const claves = ["tiempo_estimado_minutos","tiempo_estimado","duracion_min","duracion_minutos","duracion","tiempo_promedio","tiempo_promedio_minutos","minutos","tiempo_minutos","duracion_estimada_minutos"];
   for(const k of claves){ if(s[k] !== undefined && s[k] !== null && s[k] !== "") return s[k]; }
@@ -88,8 +104,7 @@ async function login(){
   const r = await fetch(API + "/api/v1/auth/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
   const d = await r.json();
   if(!r.ok){ document.getElementById("msgAuth").innerHTML = "<span class='err'>❌ " + JSON.stringify(d.detail || d) + "</span>"; return; }
-  const token = d.access_token || d.token;
-  localStorage.setItem("turnoflow_token", token);
+  localStorage.setItem("turnoflow_token", d.access_token || d.token);
   document.getElementById("msgAuth").innerHTML = "<span class='ok'>✅ Sesión iniciada</span>";
   cargarPerfil();
 }
@@ -107,6 +122,9 @@ async function cargarServicios(){
     const d = await r.json();
     const lista = Array.isArray(d) ? d : (d.servicios || d.data || d.items || []);
     serviciosCache = lista;
+    // Llenar el selector de Reservar turno
+    const sel = document.getElementById("selServicio");
+    sel.innerHTML = lista.map(s => `<option value="${s.id}">${s.nombre || s.name}</option>`).join("");
     if(!lista.length){ div.textContent = "No hay servicios."; return; }
     div.innerHTML = lista.map(s => {
       const t = getTiempo(s);
@@ -116,6 +134,19 @@ async function cargarServicios(){
       return `<div class="servicio"><b>${s.nombre || s.name}</b> <span class="badge">${activo}</span><br><span class="muted">${desc}</span>${tiempoHtml}</div>`;
     }).join("");
   }catch(e){ div.textContent = "Error: " + e + " - Espera 40s y reintenta, Render estaba dormido."; }
+}
+async function reservarTurno(){
+  const msg = document.getElementById("msgReserva");
+  if(!getToken()){ msg.innerHTML = "<span class='err'>❌ Inicia sesión primero</span>"; return; }
+  const servicio_id = document.getElementById("selServicio").value;
+  const prioridad = document.getElementById("selPrioridad").value;
+  if(!servicio_id){ msg.innerHTML = "<span class='err'>❌ Carga los servicios y elige uno</span>"; return; }
+  msg.textContent = "Reservando...";
+  const r = await fetch(API + "/api/v1/turnos", {method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer " + getToken()}, body: JSON.stringify({servicio_id, prioridad})});
+  const d = await r.json();
+  if(!r.ok){ msg.innerHTML = "<span class='err'>❌ " + JSON.stringify(d.detail || d) + "</span>"; return; }
+  msg.innerHTML = "<span class='ok'>✅ Turno creado: <b>" + (d.codigo || d.numero_turno || d.id) + "</b> - " + (d.estado || "en_espera") + "</span>";
+  cargarMisTurnos();
 }
 async function cargarMisTurnos(){
   const div = document.getElementById("misTurnos");
@@ -127,8 +158,18 @@ async function cargarMisTurnos(){
   if(!lista.length){ div.innerHTML = "Aún no tienes turnos."; return; }
   div.innerHTML = lista.map(t=>{
     const nombreServ = getNombreServicio(t.servicio_id || t.servicioId);
-    return `<div class="servicio"><b>Turno ${t.codigo || t.numero_turno || t.id}</b> - ${t.estado || ""}<br>Servicio: ${nombreServ} - Prioridad: ${t.prioridad || ""}</div>`;
+    const puedeCancelar = ["en_espera","pendiente","creado"].includes(String(t.estado || "").toLowerCase());
+    const btnCancelar = puedeCancelar ? `<br><button class="danger small" onclick="cancelarTurno('${t.id}')">Cancelar turno</button>` : "";
+    return `<div class="servicio"><b>Turno ${t.codigo || t.numero_turno || t.id}</b> - ${t.estado || ""}<br>Servicio: ${nombreServ} - Prioridad: ${t.prioridad || ""}${btnCancelar}</div>`;
   }).join("");
+}
+async function cancelarTurno(id){
+  if(!confirm("¿Cancelar este turno?")) return;
+  const r = await fetch(API + "/api/v1/turnos/" + id + "/estado", {method:"PATCH", headers:{"Content-Type":"application/json", Authorization:"Bearer " + getToken()}, body: JSON.stringify({estado:"cancelado"})});
+  const d = await r.json().catch(()=>({}));
+  if(!r.ok){ alert("No se pudo cancelar: " + JSON.stringify(d.detail || d)); return; }
+  alert("Turno cancelado");
+  cargarMisTurnos();
 }
 verificarApi();
 </script>
