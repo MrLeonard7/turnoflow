@@ -42,14 +42,12 @@
     </div>
     <p id="msgAuth"></p><p id="miPerfil"></p>
   </div>
-
   <div class="card">
     <h2>2. Servicios disponibles</h2>
     <p>Consulta en vivo desde la API desplegada en Render.</p>
     <button onclick="cargarServicios()">🔄 Consultar servicios</button>
     <div id="listaServicios">Pulsa el botón para cargar los servicios...</div>
   </div>
-
   <div class="card">
     <h2>3. Mis turnos</h2>
     <button class="sec" onclick="cargarMisTurnos()">Ver mis turnos</button>
@@ -68,13 +66,13 @@ async function verificarApi(){
   if(getToken()) cargarPerfil();
 }
 async function registrar(){
-  const body = {nombre_completo: document.getElementById("regNombre").value, correo: document.getElementById("regCorreo").value, password: document.getElementById("logPass").value};
+  const body = {nombre_completo: document.getElementById("regNombre").value, correo: document.getElementById("regCorreo").value, password: document.getElementById("regPass").value};
   const r = await fetch(API + "/api/v1/auth/register", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
   const d = await r.json();
   document.getElementById("msgAuth").innerHTML = r.ok ? "<span class='ok'>✅ Cuenta creada. Ahora inicia sesión.</span>" : "<span class='err'>❌ " + JSON.stringify(d.detail || d) + "</span>";
 }
 async function login(){
-  const body = {correo: document.getElementById("logCorreo").value, password: document.getElementById("regPass").value};
+  const body = {correo: document.getElementById("logCorreo").value, password: document.getElementById("logPass").value};
   const r = await fetch(API + "/api/v1/auth/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
   const d = await r.json();
   if(!r.ok){ document.getElementById("msgAuth").innerHTML = "<span class='err'>❌ " + JSON.stringify(d.detail || d) + "</span>"; return; }
