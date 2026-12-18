@@ -18,6 +18,7 @@
   .ok{color:#15803d;font-weight:700} .err{color:#dc2626;font-weight:700}
   .servicio{border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin:8px 0}
   .servicio b{font-size:17px} .badge{background:#dcfce7;color:#166534;padding:3px 8px;border-radius:20px;font-size:12px}
+  .muted{color:#64748b;font-size:14px}
   @media(max-width:600px){.row{grid-template-columns:1fr}}
 </style>
 </head>
@@ -57,7 +58,18 @@
 <script>
 const API = "https://turnoflow-api-ie33.onrender.com";
 const getToken = () => localStorage.getItem("turnoflow_token");
+let serviciosCache = [];
 
+// Busca el tiempo en CUALQUIER nombre que use la API, para no volver a mostrar "? min"
+function getTiempo(s){
+  const claves = ["tiempo_estimado_minutos","tiempo_estimado","duracion_min","duracion_minutos","duracion","tiempo_promedio","tiempo_promedio_minutos","minutos","tiempo_minutos","duracion_estimada_minutos"];
+  for(const k of claves){ if(s[k] !== undefined && s[k] !== null && s[k] !== "") return s[k]; }
+  return null;
+}
+function getNombreServicio(id){
+  const s = serviciosCache.find(x => String(x.id) === String(id));
+  return s ? (s.nombre || s.name) : id;
+}
 async function verificarApi(){
   try{
     const r = await fetch(API + "/health");
@@ -85,7 +97,7 @@ async function cargarPerfil(){
   const r = await fetch(API + "/api/v1/auth/me", {headers:{Authorization:"Bearer " + getToken()}});
   if(!r.ok) return;
   const d = await r.json();
-  document.getElementById("miPerfil").innerHTML = "👤 Conectado como: <b>" + (d.nombre_completo || d.correo) + "</b> - Rol: " + (d.rol || "");
+  document.getElementById("miPerfil").innerHTML = "👤 Conectado como: <b>" + (d.nombre_completo || d.nombre || d.correo) + "</b> - Rol: " + (d.rol || d.role || "");
 }
 function cerrarSesion(){ localStorage.removeItem("turnoflow_token"); document.getElementById("miPerfil").innerHTML=""; document.getElementById("msgAuth").innerHTML="Sesión cerrada"; }
 async function cargarServicios(){
@@ -93,18 +105,30 @@ async function cargarServicios(){
   try{
     const r = await fetch(API + "/api/v1/servicios");
     const d = await r.json();
-    const lista = Array.isArray(d) ? d : (d.servicios || d.data || []);
-    if(!lista.length){ div.textContent = "No hay servicios. Respuesta: " + JSON.stringify(d).slice(0,300); return; }
-    div.innerHTML = lista.map(s => `<div class="servicio"><b>${s.nombre || s.name}</b> <span class="badge">${s.activo === false ? "Inactivo" : "Activo"}</span><br>${s.descripcion || ""}<br>⏱ ${s.tiempo_estimado_minutos || s.duracion_min || "?"} min</div>`).join("");
+    const lista = Array.isArray(d) ? d : (d.servicios || d.data || d.items || []);
+    serviciosCache = lista;
+    if(!lista.length){ div.textContent = "No hay servicios."; return; }
+    div.innerHTML = lista.map(s => {
+      const t = getTiempo(s);
+      const tiempoHtml = t ? `<br><span class="muted">⏱ Tiempo estimado: ${t} min</span>` : "";
+      const desc = s.descripcion || s.description || "";
+      const activo = s.activo === false || s.activo === 0 ? "Inactivo" : "Activo";
+      return `<div class="servicio"><b>${s.nombre || s.name}</b> <span class="badge">${activo}</span><br><span class="muted">${desc}</span>${tiempoHtml}</div>`;
+    }).join("");
   }catch(e){ div.textContent = "Error: " + e + " - Espera 40s y reintenta, Render estaba dormido."; }
 }
 async function cargarMisTurnos(){
   const div = document.getElementById("misTurnos");
   if(!getToken()){ div.innerHTML="<span class='err'>Inicia sesión primero</span>"; return; }
+  if(!serviciosCache.length) await cargarServicios();
   const r = await fetch(API + "/api/v1/turnos", {headers:{Authorization:"Bearer " + getToken()}});
   const d = await r.json();
-  const lista = Array.isArray(d) ? d : (d.turnos || []);
-  div.innerHTML = !lista.length ? "Aún no tienes turnos." : lista.map(t=>`<div class="servicio"><b>Turno ${t.codigo || t.id}</b> - ${t.estado || ""}<br>Servicio: ${t.servicio_id || ""} - Prioridad: ${t.prioridad || ""}</div>`).join("");
+  const lista = Array.isArray(d) ? d : (d.turnos || d.data || []);
+  if(!lista.length){ div.innerHTML = "Aún no tienes turnos."; return; }
+  div.innerHTML = lista.map(t=>{
+    const nombreServ = getNombreServicio(t.servicio_id || t.servicioId);
+    return `<div class="servicio"><b>Turno ${t.codigo || t.numero_turno || t.id}</b> - ${t.estado || ""}<br>Servicio: ${nombreServ} - Prioridad: ${t.prioridad || ""}</div>`;
+  }).join("");
 }
 verificarApi();
 </script>
