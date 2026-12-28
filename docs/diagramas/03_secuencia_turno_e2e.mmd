@@ -1,0 +1,57 @@
+sequenceDiagram
+    autonumber
+    participant W as "Web Cliente"
+    participant D as "Escritorio Recepcion"
+    participant M as "Movil Operario"
+    participant API as "API FastAPI (Render)"
+    participant DB as "PostgreSQL (Neon)"
+
+    rect rgb(235, 245, 255)
+        Note over W,DB: Fase 1 - Solicitud del turno en Web (Cliente)
+        W->>API: POST /api/v1/auth/login (correo, password)
+        API->>DB: SELECT usuario y verificacion PBKDF2-SHA256
+        DB-->>API: Registro de usuario (rol: cliente)
+        API-->>W: 200 OK (JWT Bearer HS256)
+        W->>API: GET /api/v1/servicios?solo_activos=true
+        API->>DB: SELECT servicios WHERE activo = TRUE
+        DB-->>API: Catalogo de servicios
+        API-->>W: 200 OK (servicios activos)
+        W->>API: POST /api/v1/turnos (servicio_id, prioridad, fecha_programada)
+        API->>DB: INSERT turnos (codigo_turno, estado: pendiente)
+        DB-->>API: Turno persistido (unicidad garantizada)
+        API-->>W: 201 Created (TurnoResponse)
+    end
+
+    rect rgb(245, 245, 235)
+        Note over D,DB: Fase 2 - Consulta y gestion en Escritorio (Recepcion/Admin)
+        D->>API: POST /api/v1/auth/login (rol: admin/operario)
+        API-->>D: 200 OK (JWT Bearer HS256)
+        D->>API: GET /api/v1/turnos (Authorization: Bearer JWT)
+        API->>DB: SELECT turnos ORDER BY prioridad, fecha_programada, id
+        DB-->>API: Lista ordenada (urgente > preferencial > normal)
+        API-->>D: 200 OK (listado de TurnoResponse)
+        opt Ajuste administrativo o gestion de estado
+            D->>API: PATCH /api/v1/turnos/{id}/estado (estado, observaciones)
+            API->>DB: UPDATE turnos (validacion de transicion)
+            DB-->>API: Turno actualizado
+            API-->>D: 200 OK (TurnoResponse)
+        end
+    end
+
+    rect rgb(235, 250, 240)
+        Note over M,DB: Fase 3 - Atencion y cierre en Movil (Operario)
+        M->>API: POST /api/v1/auth/login (validacion rol operario/admin)
+        API-->>M: 200 OK (JWT Bearer HS256)
+        M->>API: GET /api/v1/turnos (OkHttp timeout 60 s)
+        API->>DB: SELECT turnos activos por prioridad
+        DB-->>API: Turnos asignables
+        API-->>M: 200 OK (agenda de operario)
+        M->>API: PATCH /api/v1/turnos/{id}/estado (en_atencion)
+        API->>DB: UPDATE estado='en_atencion', operario_id, llamado_en
+        DB-->>API: Turno en atencion
+        API-->>M: 200 OK (TurnoResponse)
+        M->>API: PATCH /api/v1/turnos/{id}/estado (atendido, observaciones)
+        API->>DB: UPDATE estado='atendido', finalizado_en, observaciones
+        DB-->>API: Estado terminal persistido
+        API-->>M: 200 OK (TurnoResponse)
+    end

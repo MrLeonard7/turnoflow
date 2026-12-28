@@ -1,0 +1,25 @@
+flowchart LR
+    subgraph nodo_web["Dispositivo Ciudadano (Navegador Web)"]
+        c_web["Portal Web Cliente\nHTML5 / CSS3 / JS puro\nFetch API"]
+    end
+
+    subgraph nodo_pc["PC Windows (Recepcion / Administracion)"]
+        c_desk["Aplicacion Escritorio (.exe)\nPython + Tkinter\nEmpaquetado con PyInstaller"]
+    end
+
+    subgraph nodo_android["Dispositivo Android (Operario en Piso)"]
+        c_mob["App Movil (.apk)\nKotlin + Jetpack Compose\nRetrofit 2 / OkHttp (timeout 60 s)"]
+    end
+
+    subgraph nodo_render["Nube PaaS - Render (https://turnoflow-api-ie33.onrender.com)"]
+        srv_api["Contenedor Web Python\nuvicorn app.main:app\nFastAPI + /health + JWT HS256"]
+    end
+
+    subgraph nodo_neon["Nube DBaaS - Neon (SGBD Gestionado)"]
+        srv_db[("PostgreSQL 15+ Unico\nusuarios, servicios, turnos\nIndices y triggers PL/pgSQL")]
+    end
+
+    c_web -->|"HTTPS / REST JSON + JWT"| srv_api
+    c_desk -->|"HTTPS / REST JSON + JWT"| srv_api
+    c_mob -->|"HTTPS / REST JSON + JWT"| srv_api
+    srv_api -->|"TLS / psycopg (DATABASE_URL)"| srv_db
