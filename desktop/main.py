@@ -16,7 +16,7 @@ class ClienteAPI:
         if self.token:
             headers['Authorization'] = 'Bearer ' + self.token
         try:
-            r = requests.request(metodo, API_URL + ruta, headers=headers, timeout=20, **kwargs)
+            r = requests.request(metodo, API_URL + ruta, headers=headers, timeout=60, **kwargs)
             r.raise_for_status()
             return r.json() if r.content else {}
         except requests.exceptions.HTTPError as exc:
@@ -175,8 +175,8 @@ class Ventana(tk.Tk):
                 if not isinstance(t, dict):
                     continue
                 sid = t.get('servicio_id') or t.get('servicioId')
-                servicio = self.servicios_por_id.get(str(sid), str(sid or ''))
-                numero = t.get('codigo') or t.get('numero_turno') or t.get('numero') or t.get('id', '')
+                servicio = t.get('servicio_nombre') or self.servicios_por_id.get(str(sid), str(sid or ''))
+                numero = t.get('codigo_turno') or t.get('codigo') or t.get('numero_turno') or t.get('numero') or t.get('id', '')
                 self.tabla_turnos.insert('', 'end', values=(t.get('id', ''), numero, servicio, t.get('prioridad', ''), t.get('estado', '')))
             self.estado.set(f'Turnos consultados: {len(items)} | Actualizado: {self.marca_hora()}')
         except RuntimeError as exc:
@@ -189,7 +189,9 @@ class Ventana(tk.Tk):
         try:
             resultado = self.api.llamar_siguiente()
             self.cargar_turnos()
-            messagebox.showinfo('Turno llamado', f'Operación realizada. Respuesta: {str(resultado)[:250]}')
+            codigo = resultado.get('codigo_turno', 'No informado') if isinstance(resultado, dict) else 'No informado'
+            estado = resultado.get('estado', 'No informado') if isinstance(resultado, dict) else 'No informado'
+            messagebox.showinfo('Turno llamado', f'Turno: {codigo}\nEstado: {estado}')
         except RuntimeError as exc:
             messagebox.showerror('No se pudo llamar', str(exc))
 
