@@ -1,7 +1,10 @@
 """Casos de uso y máquina de estados para la gestión de turnos."""
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 
+from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.application import (
@@ -52,9 +55,20 @@ class TurnoService:
     """Orquesta creación, cola prioritaria y transiciones válidas de turnos."""
 
     def __init__(self, db: Session) -> None:
+        self.db = db
         self.turno_repo = TurnoRepository(db)
         self.servicio_repo = ServicioRepository(db)
         self.usuario_repo = UsuarioRepository(db)
+
+    def _persist_or_conflict(self, operation: Callable[[], Turno]) -> Turno:
+        try:
+            return operation()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Conflicto de horario o código de turno duplicado. Intenta nuevamente.",
+            ) from exc
 
     def create_turno(self, data: TurnoCreateRequest, current_user: Usuario) -> Turno:
         target_user_id = current_user.id
@@ -117,7 +131,7 @@ class TurnoService:
             fecha_programada=fecha_slot,
             observaciones=data.observaciones.strip() if data.observaciones else None,
         )
-        return self.turno_repo.create(turno)
+        return self._persist_or_conflict(lambda: self.turno_repo.create(turno))
 
     def list_turnos(
         self,
@@ -176,7 +190,7 @@ class TurnoService:
         if observaciones is not None:
             siguiente.observaciones = observaciones.strip()
 
-        return self.turno_repo.update(siguiente)
+        return self._persist_or_conflict(lambda: self.turno_repo.update(siguiente))
 
     def update_estado_turno(
         self,
@@ -228,4 +242,4 @@ class TurnoService:
         if data.observaciones is not None:
             turno.observaciones = data.observaciones.strip()
 
-        return self.turno_repo.update(turno)
+        return self._persist_or_conflict(lambda: self.turno_repo.update(turno))
