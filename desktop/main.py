@@ -1,178 +1,220 @@
-"""TurnoFlow: primer avance de escritorio para recepción."""
+"""TurnoFlow - Panel de Recepción, cliente de escritorio Tkinter."""
 import os
 import tkinter as tk
+from datetime import datetime
 from tkinter import ttk, messagebox
 import requests
 
-API_URL = os.getenv('TURNOFLOW_API_URL', 'http://127.0.0.1:8000').rstrip('/')
+API_URL = os.getenv('TURNOFLOW_API_URL', 'https://turnoflow-api-ie33.onrender.com').rstrip('/')
 
 class ClienteAPI:
     def __init__(self):
         self.token = None
 
     def solicitar(self, metodo, ruta, **kwargs):
-        cabeceras = kwargs.pop('headers', {})
+        headers = kwargs.pop('headers', {})
         if self.token:
-            cabeceras['Authorization'] = 'Bearer ' + self.token
+            headers['Authorization'] = 'Bearer ' + self.token
         try:
-            respuesta = requests.request(metodo, API_URL + ruta, headers=cabeceras, timeout=15, **kwargs)
-            respuesta.raise_for_status()
-            return respuesta.json() if respuesta.content else {}
-        except requests.exceptions.HTTPError as error:
+            r = requests.request(metodo, API_URL + ruta, headers=headers, timeout=20, **kwargs)
+            r.raise_for_status()
+            return r.json() if r.content else {}
+        except requests.exceptions.HTTPError as exc:
             try:
-                detalle = respuesta.json().get('detail', respuesta.text)
-            except ValueError:
-                detalle = respuesta.text
-            raise RuntimeError(f'HTTP {respuesta.status_code}: {detalle}') from error
-        except requests.exceptions.RequestException as error:
-            raise RuntimeError(f'No se pudo conectar con la API: {error}') from error
-        except ValueError as error:
-            raise RuntimeError('La API devolvió una respuesta no válida.') from error
+                detalle = r.json().get('detail', r.text)
+            except (ValueError, AttributeError):
+                detalle = r.text
+            raise RuntimeError(f'HTTP {r.status_code}: {detalle}') from exc
+        except requests.exceptions.RequestException as exc:
+            raise RuntimeError(f'Error de conexión con {API_URL}: {exc}') from exc
+        except ValueError as exc:
+            raise RuntimeError('La API no devolvió JSON válido.') from exc
 
-    def iniciar_sesion(self, correo, password):
-        resultado = self.solicitar('POST', '/api/v1/auth/login', json={'correo': correo, 'password': password})
-        token = resultado.get('access_token') or resultado.get('token')
+    def login(self, correo, password):
+        respuesta = self.solicitar('POST', '/api/v1/auth/login', json={'correo': correo, 'password': password})
+        token = respuesta.get('access_token') or respuesta.get('token')
         if not token:
-            raise RuntimeError('La API no devolvió un token de sesión.')
+            raise RuntimeError('La API no devolvió token de acceso.')
         self.token = token
         try:
             perfil = self.solicitar('GET', '/api/v1/auth/me')
-        except RuntimeError:
+            rol = perfil.get('rol') or perfil.get('role') or ''
+            if isinstance(rol, dict):
+                rol = rol.get('nombre', '')
+            if str(rol).lower() not in ('admin', 'operario'):
+                raise RuntimeError('El usuario no tiene permisos de recepción.')
+            return perfil
+        except Exception:
             self.token = None
             raise
-        rol = str(perfil.get('rol') or perfil.get('role') or '').lower()
-        if rol not in ('admin', 'operario'):
-            self.token = None
-            raise RuntimeError('Esta pantalla es exclusiva para administración y recepción.')
-        return perfil
 
-    def obtener_turnos(self):
-        resultado = self.solicitar('GET', '/api/v1/turnos')
-        if isinstance(resultado, list):
-            return resultado
-        if isinstance(resultado, dict):
-            for clave in ('turnos', 'items', 'data', 'results'):
-                if isinstance(resultado.get(clave), list):
-                    return resultado[clave]
-        raise RuntimeError('La respuesta de turnos no tiene un formato de lista reconocido.')
+    def lista(self, ruta, claves):
+        respuesta = self.solicitar('GET', ruta)
+        if isinstance(respuesta, list):
+            return respuesta
+        if isinstance(respuesta, dict):
+            for clave in claves:
+                if isinstance(respuesta.get(clave), list):
+                    return respuesta[clave]
+        raise RuntimeError('La respuesta de la API no tiene un listado reconocido.')
 
-    def obtener_servicios(self):
-        resultado = self.solicitar('GET', '/api/v1/servicios')
-        if isinstance(resultado, list):
-            return resultado
-        for clave in ('servicios', 'items', 'data'):
-            if isinstance(resultado, dict) and isinstance(resultado.get(clave), list):
-                return resultado[clave]
-        return []
+    def turnos(self):
+        return self.lista('/api/v1/turnos', ('turnos', 'items', 'data', 'results'))
+
+    def servicios(self):
+        return self.lista('/api/v1/servicios', ('servicios', 'items', 'data', 'results'))
+
+    def llamar_siguiente(self):
+        return self.solicitar('POST', '/api/v1/turnos/llamar-siguiente')
+
+    def cambiar_estado(self, turno_id, estado):
+        return self.solicitar('PATCH', f'/api/v1/turnos/{turno_id}/estado', json={'estado': estado})
 
 class Ventana(tk.Tk):
     def __init__(self):
         super().__init__()
         self.api = ClienteAPI()
+        self.servicios_por_id = {}
         self.title('TurnoFlow | Recepción')
-        self.geometry('1020x620')
-        self.minsize(720, 480)
-        self.estilo = ttk.Style(self)
-        self.estilo.theme_use('clam')
-        self.estilo.configure('Treeview', rowheight=28)
-        self.mostrar_login()
+        self.geometry('1050x680')
+        self.minsize(780, 530)
+        style = ttk.Style(self)
+        style.theme_use('clam')
+        style.configure('Treeview', rowheight=29)
+        self.login_pantalla()
 
     def limpiar(self):
-        for hijo in self.winfo_children():
-            hijo.destroy()
+        for widget in self.winfo_children():
+            widget.destroy()
 
-    def mostrar_login(self):
+    def login_pantalla(self):
         self.limpiar()
-        marco = ttk.Frame(self, padding=30)
-        marco.place(relx=.5, rely=.5, anchor='center')
-        ttk.Label(marco, text='TurnoFlow | Recepción', font=('Segoe UI', 21, 'bold')).pack(pady=(0, 20))
-        ttk.Label(marco, text='Correo').pack(anchor='w')
-        correo = ttk.Entry(marco, width=40)
-        correo.pack(pady=(0, 12))
-        ttk.Label(marco, text='Contraseña').pack(anchor='w')
-        password = ttk.Entry(marco, width=40, show='*')
-        password.pack(pady=(0, 15))
+        cuadro = ttk.Frame(self, padding=30)
+        cuadro.place(relx=.5, rely=.5, anchor='center')
+        ttk.Label(cuadro, text='TurnoFlow | Recepción', font=('Segoe UI', 20, 'bold')).pack(pady=(0, 20))
+        ttk.Label(cuadro, text='Correo').pack(anchor='w')
+        correo = ttk.Entry(cuadro, width=42)
+        correo.pack(pady=(2, 12))
+        ttk.Label(cuadro, text='Contraseña').pack(anchor='w')
+        password = ttk.Entry(cuadro, show='*', width=42)
+        password.pack(pady=(2, 15))
         def entrar():
             if not correo.get().strip() or not password.get():
-                messagebox.showwarning('Datos incompletos', 'Escribe correo y contraseña.')
+                messagebox.showwarning('Faltan datos', 'Escribe correo y contraseña.')
                 return
             try:
-                perfil = self.api.iniciar_sesion(correo.get().strip(), password.get())
-                self.mostrar_panel(perfil)
-            except RuntimeError as error:
-                messagebox.showerror('Inicio de sesión', str(error))
-        ttk.Button(marco, text='Iniciar sesión', command=entrar).pack(fill='x')
-        password.bind('<Return>', lambda evento: entrar())
-        ttk.Label(marco, text=f'API: {API_URL}', foreground='#555').pack(pady=(20, 0))
+                perfil = self.api.login(correo.get().strip(), password.get())
+                self.panel(perfil)
+            except RuntimeError as exc:
+                messagebox.showerror('Inicio de sesión', str(exc))
+        ttk.Button(cuadro, text='Iniciar sesión', command=entrar).pack(fill='x')
+        password.bind('<Return>', lambda _e: entrar())
+        ttk.Label(cuadro, text=f'API: {API_URL}', foreground='#526273').pack(pady=(18, 0))
 
-    def mostrar_panel(self, perfil):
+    def tabla(self, padre, columnas):
+        cont = ttk.Frame(padre)
+        cont.pack(fill='both', expand=True)
+        tabla = ttk.Treeview(cont, columns=columnas, show='headings', selectmode='browse')
+        for columna in columnas:
+            tabla.heading(columna, text=columna)
+            tabla.column(columna, width=145, stretch=True)
+        scroll = ttk.Scrollbar(cont, orient='vertical', command=tabla.yview)
+        tabla.configure(yscrollcommand=scroll.set)
+        tabla.pack(side='left', fill='both', expand=True)
+        scroll.pack(side='right', fill='y')
+        return tabla
+
+    def panel(self, perfil):
         self.limpiar()
-        barra = ttk.Frame(self, padding=12)
-        barra.pack(fill='x')
-        ttk.Label(barra, text='Panel de Recepción', font=('Segoe UI', 19, 'bold')).pack(side='left')
-        ttk.Button(barra, text='Cerrar sesión', command=self.salir).pack(side='right')
-        nombre = perfil.get('nombre_completo') or perfil.get('correo') or 'Operador'
+        encabezado = ttk.Frame(self, padding=14)
+        encabezado.pack(fill='x')
+        ttk.Label(encabezado, text='Panel de Recepción', font=('Segoe UI', 20, 'bold')).pack(side='left')
+        ttk.Button(encabezado, text='Cerrar sesión', command=self.salir).pack(side='right')
+        nombre = perfil.get('nombre_completo') or perfil.get('correo') or 'Recepción'
         ttk.Label(self, text=f'Sesión: {nombre}', padding=(14, 0)).pack(anchor='w')
-        pestañas = ttk.Notebook(self)
-        pestañas.pack(fill='both', expand=True, padx=14, pady=10)
-        tab_turnos = ttk.Frame(pestañas, padding=8)
-        tab_servicios = ttk.Frame(pestañas, padding=8)
-        pestañas.add(tab_turnos, text='Turnos')
-        pestañas.add(tab_servicios, text='Servicios')
-        self.tabla_turnos = self.crear_tabla(tab_turnos, ('ID', 'Número', 'Servicio', 'Prioridad', 'Estado'))
-        ttk.Button(tab_turnos, text='Actualizar turnos', command=self.cargar_turnos).pack(anchor='w', pady=8)
-        self.tabla_servicios = self.crear_tabla(tab_servicios, ('ID', 'Nombre', 'Descripción', 'Activo'))
-        ttk.Button(tab_servicios, text='Actualizar servicios', command=self.cargar_servicios).pack(anchor='w', pady=8)
+        tabs = ttk.Notebook(self)
+        tabs.pack(fill='both', expand=True, padx=14, pady=10)
+        t_turnos, t_servicios = ttk.Frame(tabs, padding=8), ttk.Frame(tabs, padding=8)
+        tabs.add(t_turnos, text='Turnos')
+        tabs.add(t_servicios, text='Servicios')
+        self.tabla_turnos = self.tabla(t_turnos, ('ID', 'Número', 'Servicio', 'Prioridad', 'Estado'))
+        botones = ttk.Frame(t_turnos)
+        botones.pack(fill='x', pady=10)
+        ttk.Button(botones, text='Actualizar turnos', command=self.cargar_turnos).pack(side='left', padx=(0, 8))
+        ttk.Button(botones, text='Llamar siguiente', command=self.llamar).pack(side='left', padx=(0, 8))
+        ttk.Button(botones, text='Iniciar atención', command=lambda: self.estado_turno('en_atencion')).pack(side='left', padx=(0, 8))
+        ttk.Button(botones, text='Finalizar atención', command=lambda: self.estado_turno('atendido')).pack(side='left')
+        self.tabla_servicios = self.tabla(t_servicios, ('ID', 'Nombre', 'Descripción', 'Activo'))
+        ttk.Button(t_servicios, text='Actualizar servicios', command=self.cargar_servicios).pack(anchor='w', pady=10)
         self.estado = tk.StringVar(value='Sesión iniciada')
-        ttk.Label(self, textvariable=self.estado, padding=(14, 5)).pack(anchor='w')
+        ttk.Label(self, textvariable=self.estado, padding=(14, 6)).pack(anchor='w')
         self.cargar_servicios()
         self.cargar_turnos()
 
-    def crear_tabla(self, padre, columnas):
-        contenedor = ttk.Frame(padre)
-        contenedor.pack(fill='both', expand=True)
-        tabla = ttk.Treeview(contenedor, columns=columnas, show='headings')
-        for columna in columnas:
-            tabla.heading(columna, text=columna)
-            tabla.column(columna, width=150, stretch=True)
-        barra = ttk.Scrollbar(contenedor, orient='vertical', command=tabla.yview)
-        tabla.configure(yscrollcommand=barra.set)
-        tabla.pack(side='left', fill='both', expand=True)
-        barra.pack(side='right', fill='y')
-        return tabla
+    def marca_hora(self):
+        return datetime.now().strftime('%H:%M:%S')
 
     def cargar_servicios(self):
         try:
-            servicios = self.api.obtener_servicios()
-            self.servicios = {str(s.get('id')): s.get('nombre', '') for s in servicios if isinstance(s, dict)}
+            items = self.api.servicios()
+            self.servicios_por_id = {str(s.get('id')): s.get('nombre', '') for s in items if isinstance(s, dict)}
             self.tabla_servicios.delete(*self.tabla_servicios.get_children())
-            for s in servicios:
+            for s in items:
                 if isinstance(s, dict):
                     self.tabla_servicios.insert('', 'end', values=(s.get('id', ''), s.get('nombre', ''), s.get('descripcion', ''), s.get('activo', '')))
-            self.estado.set(f'Servicios cargados: {len(servicios)}')
-        except RuntimeError as error:
-            self.servicios = {}
-            self.estado.set(f'Error en servicios: {error}')
+            self.estado.set(f'Servicios actualizados: {len(items)} | {self.marca_hora()}')
+        except RuntimeError as exc:
+            self.estado.set(f'Error al consultar servicios: {exc}')
+            messagebox.showerror('Servicios', str(exc))
 
     def cargar_turnos(self):
         try:
-            turnos = self.api.obtener_turnos()
+            items = self.api.turnos()
             self.tabla_turnos.delete(*self.tabla_turnos.get_children())
-            for t in turnos:
+            for t in items:
                 if not isinstance(t, dict):
                     continue
-                servicio_id = t.get('servicio_id') or t.get('servicioId')
-                servicio = self.servicios.get(str(servicio_id), str(servicio_id or ''))
+                sid = t.get('servicio_id') or t.get('servicioId')
+                servicio = self.servicios_por_id.get(str(sid), str(sid or ''))
                 numero = t.get('codigo') or t.get('numero_turno') or t.get('numero') or t.get('id', '')
                 self.tabla_turnos.insert('', 'end', values=(t.get('id', ''), numero, servicio, t.get('prioridad', ''), t.get('estado', '')))
-            self.estado.set(f'Turnos consultados: {len(turnos)}')
-        except RuntimeError as error:
-            self.estado.set(f'Error al consultar turnos: {error}')
-            messagebox.showerror('Consulta de turnos', str(error))
+            self.estado.set(f'Turnos consultados: {len(items)} | Actualizado: {self.marca_hora()}')
+        except RuntimeError as exc:
+            self.estado.set(f'Error al consultar turnos: {exc}')
+            messagebox.showerror('Turnos', str(exc))
+
+    def llamar(self):
+        if not messagebox.askyesno('Confirmar llamada', '¿Llamar al siguiente turno de la cola? La API seleccionará el turno.'):
+            return
+        try:
+            resultado = self.api.llamar_siguiente()
+            self.cargar_turnos()
+            messagebox.showinfo('Turno llamado', f'Operación realizada. Respuesta: {str(resultado)[:250]}')
+        except RuntimeError as exc:
+            messagebox.showerror('No se pudo llamar', str(exc))
+
+    def estado_turno(self, nuevo_estado):
+        seleccionado = self.tabla_turnos.selection()
+        if not seleccionado:
+            messagebox.showwarning('Seleccionar turno', 'Selecciona primero una fila de la tabla.')
+            return
+        valores = self.tabla_turnos.item(seleccionado[0], 'values')
+        turno_id, estado_actual = valores[0], valores[4]
+        if not turno_id:
+            messagebox.showerror('Turno inválido', 'El turno seleccionado no tiene identificador.')
+            return
+        if not messagebox.askyesno('Confirmar cambio', f'¿Cambiar turno {turno_id} de {estado_actual} a {nuevo_estado}?\nEl servidor validará la transición.'):
+            return
+        try:
+            self.api.cambiar_estado(turno_id, nuevo_estado)
+            self.cargar_turnos()
+            messagebox.showinfo('Turno actualizado', f'Turno {turno_id}: operación aceptada.')
+        except RuntimeError as exc:
+            messagebox.showerror('Cambio rechazado', str(exc))
 
     def salir(self):
         self.api.token = None
-        self.mostrar_login()
+        self.login_pantalla()
 
 if __name__ == '__main__':
     Ventana().mainloop()
