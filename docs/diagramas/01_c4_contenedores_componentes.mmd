@@ -1,0 +1,29 @@
+flowchart TB
+    subgraph clientes["Capa de Clientes Multiplataforma"]
+        direction LR
+        web["Portal Web Cliente\n(web/ - HTML5, CSS3, JS puro)\nRegistro, login, reserva y cancelacion"]
+        desktop["Panel Escritorio Recepcion/Admin\n(desktop/ - Python Tkinter .exe)\nMonitoreo y gestion de turnos"]
+        mobile["App Movil Operario\n(mobile/ - Kotlin + Jetpack Compose .apk)\nAgenda, estados y observaciones"]
+    end
+
+    subgraph backend["Backend API REST - FastAPI en Render (Arquitectura en 4 Capas)"]
+        direction TB
+        pres["Capa de Presentacion (app/presentation/)\nRouters: health, auth, usuarios, servicios, turnos\nAutenticacion HTTP Bearer y RBAC"]
+        app["Capa de Aplicacion (app/application/)\nAuthService, ServicioService, TurnoService\nMaquina de estados, cola prioritaria y guarda HTTP 409"]
+        dom["Capa de Dominio (app/domain/)\nEntidades ORM: Usuario, Servicio, Turno\nEnums y esquemas Pydantic v2"]
+        infra["Capa de Infraestructura y Core (app/infrastructure/ + app/core/)\nRepositorios SQLAlchemy 2.0 + psycopg\nPBKDF2-HMAC-SHA256, PyJWT (HS256) y configuracion"]
+
+        pres --> app
+        app --> dom
+        app --> infra
+        infra --> dom
+    end
+
+    subgraph datos["Capa de Persistencia Unica"]
+        db[("PostgreSQL 15+ en Neon\nTablas: usuarios, servicios, turnos\nTriggers actualizado_en\nIndice uq_turnos_operario_horario_activo")]
+    end
+
+    web -->|"HTTPS / JSON + JWT Bearer (HS256)"| pres
+    desktop -->|"HTTPS / JSON + JWT Bearer (HS256)"| pres
+    mobile -->|"HTTPS / JSON + JWT Bearer (HS256)"| pres
+    infra -->|"SQL sobre TLS (postgresql+psycopg)"| db

@@ -1,135 +1,192 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TurnoFlow — Cliente Web Inicial</title>
-  <style>
-    :root {
-      --bg: #f4f6f9;
-      --surface: #ffffff;
-      --primary: #145374;
-      --accent: #0077b6;
-      --text: #1f2933;
-      --muted: #616e7c;
-      --border: #d9e2ec;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-    }
-    header {
-      background: var(--primary);
-      color: #fff;
-      padding: 1.25rem 2rem;
-    }
-    header h1 { margin: 0; font-size: 1.5rem; }
-    header p { margin: 0.25rem 0 0; opacity: 0.9; font-size: 0.95rem; }
-    main {
-      max-width: 980px;
-      margin: 1.5rem auto;
-      padding: 0 1rem;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 1rem;
-    }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 1rem 1.25rem;
-    }
-    .card h2 {
-      margin-top: 0;
-      font-size: 1.1rem;
-      color: var(--primary);
-    }
-    label {
-      display: block;
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin-top: 0.6rem;
-    }
-    input, select, button {
-      width: 100%;
-      padding: 0.55rem 0.7rem;
-      margin-top: 0.25rem;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      font-size: 0.95rem;
-    }
-    button {
-      background: var(--accent);
-      color: #fff;
-      border: none;
-      cursor: pointer;
-      font-weight: 600;
-      margin-top: 0.9rem;
-    }
-    button:hover { opacity: 0.92; }
-    pre {
-      background: #102a43;
-      color: #f0f4f8;
-      padding: 0.75rem;
-      border-radius: 6px;
-      overflow-x: auto;
-      font-size: 0.8rem;
-      max-height: 240px;
-    }
-    ul { padding-left: 1.1rem; margin: 0.5rem 0 0; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TurnoFlow - Portal Cliente</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,Arial;background:#eef2ff;color:#111827}
+  header{background:#1e3a8a;color:#fff;padding:18px;text-align:center}
+  header p{margin:4px 0 0;opacity:.85}
+  main{max-width:900px;margin:20px auto;padding:0 14px}
+  .card{background:#fff;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+  h2{margin-top:0;color:#1e3a8a}
+  input,select,button{width:100%;padding:11px;margin:6px 0;border-radius:8px;border:1px solid #cbd5e1;font-size:15px}
+  button{background:#2563eb;color:#fff;border:none;cursor:pointer;font-weight:700}
+  button.sec{background:#0ea5e9} button:hover{opacity:.9}
+  button.danger{background:#dc2626} button.small{width:auto;padding:7px 12px;font-size:13px;margin:6px 0 0}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .ok{color:#15803d;font-weight:700} .err{color:#dc2626;font-weight:700}
+  .servicio{border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin:8px 0}
+  .servicio b{font-size:17px} .badge{background:#dcfce7;color:#166534;padding:3px 8px;border-radius:20px;font-size:12px}
+  .muted{color:#64748b;font-size:14px}
+  @media(max-width:600px){.row{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
-  <header>
-    <h1>TurnoFlow — Sede Bogotá</h1>
-    <p>Panel web de arranque mínimo (Incremento 1)</p>
-  </header>
+<header><h1>🎫 TurnoFlow</h1><p>Portal Cliente - Centro de servicios en Bogotá</p><p id="estadoApi">Verificando API...</p></header>
+<main>
+  <div class="card">
+    <h2>1. Registro / Inicio de sesión</h2>
+    <div class="row">
+      <div><h3>Registrarse</h3>
+        <input id="regNombre" placeholder="Nombre completo">
+        <input id="regCorreo" placeholder="Correo - ej: juan@correo.co">
+        <input id="regPass" type="password" placeholder="Contraseña">
+        <button onclick="registrar()">Crear cuenta</button>
+      </div>
+      <div><h3>Iniciar sesión</h3>
+        <input id="logCorreo" placeholder="Correo">
+        <input id="logPass" type="password" placeholder="Contraseña">
+        <button class="sec" onclick="login()">Entrar</button>
+        <button onclick="cerrarSesion()" style="background:#64748b">Cerrar sesión</button>
+      </div>
+    </div>
+    <p id="msgAuth"></p><p id="miPerfil"></p>
+  </div>
 
-  <main>
-    <section class="card">
-      <h2>1. Conexión con API</h2>
-      <label for="api-url">URL base de la API</label>
-      <input id="api-url" type="url" value="http://127.0.0.1:8000" />
-      <button id="btn-health" type="button">Verificar /health</button>
-      <pre id="health-output">Sin verificar</pre>
-    </section>
+  <div class="card">
+    <h2>2. Servicios disponibles</h2>
+    <button onclick="cargarServicios()">🔄 Consultar servicios</button>
+    <div id="listaServicios">Pulsa el botón para cargar los servicios...</div>
+  </div>
 
-    <section class="card">
-      <h2>2. Autenticación JWT</h2>
-      <label for="login-email">Correo electrónico</label>
-      <input id="login-email" type="email" placeholder="cliente@turnoflow.co" />
-      <label for="login-password">Contraseña</label>
-      <input id="login-password" type="password" placeholder="••••••••" />
-      <button id="btn-login" type="button">Iniciar sesión</button>
-      <pre id="auth-output">Sesión no iniciada</pre>
-    </section>
+  <div class="card">
+    <h2>3. Reservar turno</h2>
+    <p class="muted">Primero inicia sesión y carga los servicios. Luego elige y reserva.</p>
+    <label>Servicio</label>
+    <select id="selServicio"><option value="">-- Carga los servicios primero --</option></select>
+    <label>Prioridad</label>
+    <select id="selPrioridad">
+      <option value="normal">Normal</option>
+      <option value="preferencial">Preferencial</option>
+      <option value="urgente">Urgente</option>
+    </select>
+    <button onclick="reservarTurno()">🎫 Reservar turno</button>
+    <p id="msgReserva"></p>
+  </div>
 
-    <section class="card">
-      <h2>3. Servicios y Solicitud de Turno</h2>
-      <button id="btn-servicios" type="button">Cargar servicios activos</button>
-      <label for="servicio-select">Servicio</label>
-      <select id="servicio-select"></select>
-      <label for="prioridad-select">Prioridad</label>
-      <select id="prioridad-select">
-        <option value="normal">Normal</option>
-        <option value="preferencial">Preferencial</option>
-        <option value="urgente">Urgente</option>
-      </select>
-      <button id="btn-crear-turno" type="button">Solicitar turno</button>
-      <pre id="turno-output">Esperando acción</pre>
-    </section>
+  <div class="card">
+    <h2>4. Mis turnos</h2>
+    <button class="sec" onclick="cargarMisTurnos()">Ver mis turnos</button>
+    <div id="misTurnos"></div>
+  </div>
+</main>
+<script>
+const API = "https://turnoflow-api-ie33.onrender.com";
+const getToken = () => localStorage.getItem("turnoflow_token");
+let serviciosCache = [];
+const AVISO_API = "No se pudo conectar con la API. Render puede estar despertando: espera 30-50 s y reintenta.";
 
-    <section class="card">
-      <h2>4. Tablero Público de Cola</h2>
-      <button id="btn-cola" type="button">Actualizar cola</button>
-      <ul id="cola-lista"></ul>
-    </section>
-  </main>
-
-  <script src="./ejemplo_fetch.js"></script>
+function getTiempo(s){
+  const claves = ["tiempo_estimado_minutos","tiempo_estimado","duracion_min","duracion_minutos","duracion","tiempo_promedio","tiempo_promedio_minutos","minutos","tiempo_minutos","duracion_estimada_minutos"];
+  for(const k of claves){ if(s[k] !== undefined && s[k] !== null && s[k] !== "") return s[k]; }
+  return null;
+}
+function getNombreServicio(id){
+  const s = serviciosCache.find(x => String(x.id) === String(id));
+  return s ? (s.nombre || s.name) : id;
+}
+async function verificarApi(){
+  try{
+    const r = await fetch(API + "/health");
+    document.getElementById("estadoApi").textContent = r.ok ? "✅ API en vivo: " + API : "⚠️ API respondió con " + r.status;
+  }catch(e){ document.getElementById("estadoApi").textContent = "⏳ API despertando (Render tarda 30-50s la primera vez), recarga en 1 minuto"; }
+  if(getToken()) cargarPerfil();
+}
+async function registrar(){
+  try{
+    const body = {nombre_completo: document.getElementById("regNombre").value, correo: document.getElementById("regCorreo").value, password: document.getElementById("regPass").value};
+    const r = await fetch(API + "/api/v1/auth/register", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+    const d = await r.json();
+    document.getElementById("msgAuth").innerHTML = r.ok ? "<span class='ok'>✅ Cuenta creada. Ahora inicia sesión.</span>" : "<span class='err'>❌ " + JSON.stringify(d.detail || d) + "</span>";
+  }catch(e){ console.error(e); document.getElementById("msgAuth").innerHTML = "<span class='err'>❌ " + AVISO_API + "</span>"; }
+}
+async function login(){
+  try{
+    const body = {correo: document.getElementById("logCorreo").value, password: document.getElementById("logPass").value};
+    const r = await fetch(API + "/api/v1/auth/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+    const d = await r.json();
+    if(!r.ok){ document.getElementById("msgAuth").innerHTML = "<span class='err'>❌ " + JSON.stringify(d.detail || d) + "</span>"; return; }
+    localStorage.setItem("turnoflow_token", d.access_token || d.token);
+    document.getElementById("msgAuth").innerHTML = "<span class='ok'>✅ Sesión iniciada</span>";
+    cargarPerfil();
+  }catch(e){ console.error(e); document.getElementById("msgAuth").innerHTML = "<span class='err'>❌ " + AVISO_API + "</span>"; }
+}
+async function cargarPerfil(){
+  try{
+    const r = await fetch(API + "/api/v1/auth/me", {headers:{Authorization:"Bearer " + getToken()}});
+    if(!r.ok) return;
+    const d = await r.json();
+    document.getElementById("miPerfil").innerHTML = "👤 Conectado como: <b>" + (d.nombre_completo || d.nombre || d.correo) + "</b> - Rol: " + (d.rol || d.role || "");
+  }catch(e){ console.error(e); document.getElementById("miPerfil").textContent = AVISO_API; }
+}
+function cerrarSesion(){ localStorage.removeItem("turnoflow_token"); document.getElementById("miPerfil").innerHTML=""; document.getElementById("msgAuth").innerHTML="Sesión cerrada"; }
+async function cargarServicios(){
+  const div = document.getElementById("listaServicios"); div.textContent = "Cargando...";
+  try{
+    const r = await fetch(API + "/api/v1/servicios");
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    const lista = Array.isArray(d) ? d : (d.servicios || d.data || d.items || []);
+    serviciosCache = lista;
+    // Llenar el selector de Reservar turno
+    const sel = document.getElementById("selServicio");
+    sel.innerHTML = lista.map(s => `<option value="${s.id}">${s.nombre || s.name}</option>`).join("");
+    if(!lista.length){ div.textContent = "No hay servicios."; return; }
+    div.innerHTML = lista.map(s => {
+      const t = getTiempo(s);
+      const tiempoHtml = t ? `<br><span class="muted">⏱ Tiempo estimado: ${t} min</span>` : "";
+      const desc = s.descripcion || s.description || "";
+      const activo = s.activo === false || s.activo === 0 ? "Inactivo" : "Activo";
+      return `<div class="servicio"><b>${s.nombre || s.name}</b> <span class="badge">${activo}</span><br><span class="muted">${desc}</span>${tiempoHtml}</div>`;
+    }).join("");
+  }catch(e){ div.textContent = "Error: " + e + " - Espera 40s y reintenta, Render estaba dormido."; }
+}
+async function reservarTurno(){
+  const msg = document.getElementById("msgReserva");
+  try{
+    if(!getToken()){ msg.innerHTML = "<span class='err'>❌ Inicia sesión primero</span>"; return; }
+    const servicio_id = document.getElementById("selServicio").value;
+    const prioridad = document.getElementById("selPrioridad").value;
+    if(!servicio_id){ msg.innerHTML = "<span class='err'>❌ Carga los servicios y elige uno</span>"; return; }
+    msg.textContent = "Reservando...";
+    const r = await fetch(API + "/api/v1/turnos", {method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer " + getToken()}, body: JSON.stringify({servicio_id, prioridad})});
+    const d = await r.json();
+    if(!r.ok){ msg.innerHTML = "<span class='err'>❌ " + JSON.stringify(d.detail || d) + "</span>"; return; }
+    msg.innerHTML = "<span class='ok'>✅ Turno creado: <b>" + (d.codigo || d.numero_turno || d.id) + "</b> - " + (d.estado || "en_espera") + "</span>";
+    cargarMisTurnos();
+  }catch(e){ console.error(e); msg.innerHTML = "<span class='err'>❌ " + AVISO_API + " Antes de reintentar, revisa Mis turnos.</span>"; }
+}
+async function cargarMisTurnos(){
+  const div = document.getElementById("misTurnos");
+  try{
+    if(!getToken()){ div.innerHTML="<span class='err'>Inicia sesión primero</span>"; return; }
+    if(!serviciosCache.length) await cargarServicios();
+    const r = await fetch(API + "/api/v1/turnos", {headers:{Authorization:"Bearer " + getToken()}});
+    if(!r.ok){ div.textContent = "No se pudieron consultar los turnos (HTTP " + r.status + "). Vuelve a iniciar sesión o reintenta."; return; }
+    const d = await r.json();
+    const lista = Array.isArray(d) ? d : (d.turnos || d.data || []);
+    if(!lista.length){ div.innerHTML = "Aún no tienes turnos."; return; }
+    div.innerHTML = lista.map(t=>{
+      const nombreServ = getNombreServicio(t.servicio_id || t.servicioId);
+      const puedeCancelar = ["en_espera","pendiente","creado"].includes(String(t.estado || "").toLowerCase());
+      const btnCancelar = puedeCancelar ? `<br><button class="danger small" onclick="cancelarTurno('${t.id}')">Cancelar turno</button>` : "";
+      return `<div class="servicio"><b>Turno ${t.codigo || t.numero_turno || t.id}</b> - ${t.estado || ""}<br>Servicio: ${nombreServ} - Prioridad: ${t.prioridad || ""}${btnCancelar}</div>`;
+    }).join("");
+  }catch(e){ console.error(e); div.textContent = AVISO_API; }
+}
+async function cancelarTurno(id){
+  try{
+    if(!confirm("¿Cancelar este turno?")) return;
+    const r = await fetch(API + "/api/v1/turnos/" + id + "/estado", {method:"PATCH", headers:{"Content-Type":"application/json", Authorization:"Bearer " + getToken()}, body: JSON.stringify({estado:"cancelado"})});
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok){ alert("No se pudo cancelar: " + JSON.stringify(d.detail || d)); return; }
+    alert("Turno cancelado");
+    cargarMisTurnos();
+  }catch(e){ console.error(e); alert(AVISO_API + " Antes de reintentar, revisa Mis turnos."); }
+}
+verificarApi();
+</script>
 </body>
 </html>

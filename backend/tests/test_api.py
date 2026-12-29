@@ -7,6 +7,7 @@ import re
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import create_engine, event
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import DEFAULT_SQLITE_URL, normalize_database_url
@@ -14,6 +15,7 @@ from app.core.security import hash_password, verify_password
 from app.domain.enums import RolUsuario
 from app.domain.models import Servicio, Usuario
 from app.infrastructure.database import Base, get_db
+from app.infrastructure.repositories.turno_repository import TurnoRepository
 from app.infrastructure.seed_db import DEFAULT_SEED_PASSWORD, seed_database
 from app.main import app
 
@@ -504,3 +506,87 @@ def test_turnos_prioridad_cola_transiciones_y_permisos(client: TestClient) -> No
     # Cliente 1 no puede ver turno ajeno (Cliente 3) -> 403
     forbidden_view = client.get(f"/api/v1/turnos/{t3_body['id']}", headers=c1_headers)
     assert forbidden_view.status_code == 403
+
+
+def test_integrity_error_en_turnos_retorna_409_y_hace_rollback(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected_detail = (
+        "Conflicto de horario o código de turno duplicado. Intenta nuevamente."
+    )
+
+    c1 = client.post(
+        "/api/v1/auth/register",
+        json={
+            "nombre_completo": "Cliente Conflicto Uno",
+            "documento_identidad": "1077777771",
+            "correo": "conflicto1@turnoflow.co",
+            "password": "Password123!",
+        },
+    ).json()
+    c2 = client.post(
+        "/api/v1/auth/register",
+        json={
+            "nombre_completo": "Cliente Conflicto Dos",
+            "documento_identidad": "1077777772",
+            "correo": "conflicto2@turnoflow.co",
+            "password": "Password123!",
+        },
+    ).json()
+
+    c1_headers = _auth_header(c1["access_token"])
+    c2_headers = _auth_header(c2["access_token"])
+    op_headers = _auth_header(
+        _login(client, "operario1@turnoflow.co", DEFAULT_SEED_PASSWORD)["access_token"]
+    )
+
+    servicios = client.get("/api/v1/servicios?solo_activos=true").json()
+    atn_id = next(s["id"] for s in servicios if s["codigo"] == "ATN")
+
+    # Turno inicial válido (ATN-001)
+    t1 = client.post(
+        "/api/v1/turnos",
+        headers=c1_headers,
+        json={"servicio_id": atn_id, "prioridad": "normal"},
+    )
+    assert t1.status_code == 201
+    t1_id = t1.json()["id"]
+
+    # Colisión real UNIQUE(codigo_turno) en create_turno -> 409 + rollback
+    monkeypatch.setattr(
+        TurnoRepository,
+        "get_next_sequence_for_service",
+        lambda self, codigo_servicio: 1,
+    )
+    dup_resp = client.post(
+        "/api/v1/turnos",
+        headers=c2_headers,
+        json={"servicio_id": atn_id, "prioridad": "normal"},
+    )
+    assert dup_resp.status_code == 409
+    assert dup_resp.json()["detail"] == expected_detail
+    monkeypatch.undo()
+
+    # La sesión SQLAlchemy permanece operativa tras el rollback
+    assert client.get("/api/v1/turnos/cola").status_code == 200
+
+    # Conflicto de integridad en update_estado_turno -> 409 + rollback
+    def _raise_integrity(_self: TurnoRepository, _turno) -> None:
+        raise IntegrityError(
+            "UPDATE turnos SET operario_id = :op",
+            {"op": 2},
+            Exception("uq_turnos_operario_horario_activo"),
+        )
+
+    monkeypatch.setattr(TurnoRepository, "update", _raise_integrity)
+    upd_resp = client.patch(
+        f"/api/v1/turnos/{t1_id}/estado",
+        headers=op_headers,
+        json={"estado": "en_atencion"},
+    )
+    assert upd_resp.status_code == 409
+    assert upd_resp.json()["detail"] == expected_detail
+    monkeypatch.undo()
+
+    assert client.get("/api/v1/turnos/cola").status_code == 200
